@@ -1,0 +1,1662 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tienda Gol Lopez - Control de Ventas y Flujo de Caja</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS / XLSX para exportar a Excel real -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f3f4f6;
+      color: #111827;
+    }
+    .nav-active {
+      background-color: #1e3a8a;
+      color: #ffffff;
+      box-shadow: 0 4px 10px -1px rgba(30, 58, 138, 0.3);
+    }
+    .nav-inactive {
+      background-color: #ffffff;
+      color: #374151;
+      border: 1px solid #e5e7eb;
+    }
+    .nav-inactive:hover {
+      background-color: #eff6ff;
+      border-color: #bfdbfe;
+      color: #1e3a8a;
+    }
+    .cat-active {
+      background-color: #1e3a8a;
+      color: #ffffff;
+      border-color: #1e3a8a;
+    }
+    .cat-inactive {
+      background-color: #ffffff;
+      color: #1f2937;
+      border-color: #d1d5db;
+    }
+    .cat-inactive:hover {
+      border-color: #1e3a8a;
+      background-color: #eff6ff;
+    }
+    @keyframes slideUp {
+      from { transform: translateY(100%); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .toast-enter {
+      animation: slideUp 0.25s ease-out forwards;
+    }
+    @keyframes pulseRing {
+      0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.55); }
+      70% { box-shadow: 0 0 0 12px rgba(220, 38, 38, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+    }
+    .recording-pulse {
+      animation: pulseRing 1.4s infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- HEADER SUPERIOR -->
+  <header class="bg-blue-950 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-[1440px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-3">
+        <div class="bg-emerald-500 text-blue-950 font-extrabold rounded-xl w-11 h-11 flex items-center justify-center text-xl shadow">
+          GL
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-extrabold tracking-tight leading-tight">Tienda Gol Lopez</h1>
+          <p class="text-xs text-blue-200">Control de Ventas por Paquetes y Flujo de Caja</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3 bg-blue-900/70 px-3.5 py-1.5 rounded-xl border border-blue-800">
+        <div class="text-right">
+          <div class="text-[11px] uppercase tracking-wider text-blue-300 font-semibold">Ventas Hoy (<span id="header-date">--/--/----</span>)</div>
+          <div class="text-base sm:text-lg font-extrabold text-emerald-400" id="header-today-total">S/ 0.00</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- CONTENEDOR PRINCIPAL: BARRA LATERAL IZQUIERDA VERTICAL + ÁREA DE CONTENIDO -->
+  <div class="max-w-[1440px] w-full mx-auto px-4 py-5 flex-1 flex flex-col md:flex-row gap-5 items-start">
+
+    <!-- MENÚ VERTICAL EN LA PARTE IZQUIERDA SUPERIOR (5 BOTONES) -->
+    <aside class="w-full md:w-64 shrink-0 md:sticky md:top-20 bg-white p-3 rounded-2xl shadow-sm border border-gray-200">
+      <div class="text-[11px] font-extrabold uppercase tracking-wider text-gray-400 px-2 pb-2 mb-2 border-b border-gray-100">
+        Menú Principal
+      </div>
+      <nav class="flex flex-col gap-2">
+        <button onclick="switchTab('pos')" id="tab-btn-pos" class="nav-active w-full py-3 px-3.5 rounded-xl font-bold text-sm flex items-center gap-3 text-left transition cursor-pointer">
+          <span class="text-lg">🛒</span> <span>1. Registrar Venta</span>
+        </button>
+        <button onclick="switchTab('packages')" id="tab-btn-packages" class="nav-inactive w-full py-3 px-3.5 rounded-xl font-bold text-sm flex items-center gap-3 text-left transition cursor-pointer">
+          <span class="text-lg">📦</span> <span>2. Resumen Paquetes</span>
+        </button>
+        <button onclick="switchTab('history')" id="tab-btn-history" class="nav-inactive w-full py-3 px-3.5 rounded-xl font-bold text-sm flex items-center gap-3 text-left transition cursor-pointer">
+          <span class="text-lg">📋</span> <span>3. Historial y Excel</span>
+        </button>
+        <button onclick="switchTab('cashflow')" id="tab-btn-cashflow" class="nav-inactive w-full py-3 px-3.5 rounded-xl font-bold text-sm flex items-center gap-3 text-left transition cursor-pointer">
+          <span class="text-lg">💰</span> <span>4. Flujo de Caja</span>
+        </button>
+        <button onclick="switchTab('products')" id="tab-btn-products" class="nav-inactive w-full py-3 px-3.5 rounded-xl font-bold text-sm flex items-center gap-3 text-left transition cursor-pointer">
+          <span class="text-lg">🏷️</span> <span>5. Productos</span>
+        </button>
+      </nav>
+    </aside>
+
+    <!-- ÁREA DE CONTENIDO DERECHA -->
+    <main class="flex-1 w-full min-w-0">
+
+      <!-- ========================================================= -->
+      <!-- PESTAÑA 1: PUNTO DE VENTA (POS)                           -->
+      <!-- ========================================================= -->
+      <section id="view-pos" class="space-y-5">
+        <div class="grid grid-cols-1 xl:grid-cols-3 gap-5 items-start">
+          
+          <!-- COLUMNA IZQUIERDA (2/3): VOZ, BUSCADOR, CATEGORÍAS Y PRODUCTOS -->
+          <div class="xl:col-span-2 space-y-4">
+
+            <!-- NUEVO: PANEL DE REGISTRO RÁPIDO POR VOZ -->
+            <div class="bg-gradient-to-r from-blue-950 to-blue-900 text-white p-4 rounded-2xl shadow-md border border-blue-800 space-y-3">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 class="text-base font-extrabold flex items-center gap-2">
+                    <span>🎙️</span> <span>Registro Rápido por Voz</span>
+                  </h2>
+                  <p class="text-xs text-blue-200 mt-0.5">
+                    Di lo que vendiste usando el nombre o apodo fácil. Ej: <em>"2 bebidas tropicales y 2 papas fritas"</em>
+                  </p>
+                </div>
+                <button
+                  onclick="toggleVoiceRecognition()"
+                  id="btn-voice-mic"
+                  class="shrink-0 bg-emerald-500 hover:bg-emerald-600 text-blue-950 font-extrabold text-sm px-5 py-3 rounded-xl shadow flex items-center justify-center gap-2 transition cursor-pointer">
+                  <span id="voice-mic-icon" class="text-lg">🎤</span>
+                  <span id="voice-mic-label">Hablar Venta</span>
+                </button>
+              </div>
+
+              <!-- Cuadro de transcripción en vivo / editable -->
+              <div class="bg-blue-950/70 border border-blue-700/80 rounded-xl p-2.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <input
+                  type="text"
+                  id="voice-transcript-input"
+                  placeholder="Aquí aparecerá lo que dijiste (también puedes escribirlo y darle Agregar)..."
+                  class="flex-1 bg-transparent text-sm text-white placeholder-blue-300/70 outline-none px-1.5"
+                />
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button
+                    onclick="processTranscriptToCart()"
+                    class="bg-white/15 hover:bg-white/25 text-white text-xs font-bold px-3 py-2 rounded-lg transition cursor-pointer">
+                    Agregar al Carrito
+                  </button>
+                  <button
+                    onclick="document.getElementById('voice-transcript-input').value=''; document.getElementById('voice-feedback').classList.add('hidden');"
+                    class="text-blue-200 hover:text-white text-xs font-semibold px-2 py-2 rounded-lg cursor-pointer"
+                    title="Limpiar texto">
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              <!-- Estado / feedback de productos detectados -->
+              <div id="voice-feedback" class="hidden text-xs bg-blue-950/60 border border-blue-700/50 rounded-lg px-3 py-2 text-blue-100"></div>
+            </div>
+            
+            <!-- Buscador rápido -->
+            <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-gray-200 flex items-center gap-3">
+              <span class="text-xl text-gray-400">🔍</span>
+              <input 
+                type="text" 
+                id="pos-search" 
+                oninput="renderPosProducts()" 
+                placeholder="Buscar producto rápido (ej. San Mateo, Sporade, Pilsen, Oreo, 3L)..." 
+                class="w-full text-base outline-none bg-transparent text-gray-800 placeholder-gray-400"
+              />
+              <button onclick="document.getElementById('pos-search').value=''; renderPosProducts();" class="text-xs font-semibold text-gray-500 hover:text-gray-800 px-2.5 py-1.5 rounded-lg bg-gray-100 cursor-pointer">
+                Limpiar
+              </button>
+            </div>
+
+            <!-- Botones grandes de Categorías -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2" id="category-buttons">
+              <!-- Se llenan por JS -->
+            </div>
+
+            <!-- Subfiltro de Tamaño para Bebidas (Personal, 1L, 1.5L, 2L, 2.5L, 3L) -->
+            <div id="beverage-subfilter" class="hidden bg-blue-50 border border-blue-200 p-3 rounded-xl space-y-2">
+              <div class="text-xs font-extrabold text-blue-950 uppercase tracking-wide">Filtrar por Presentación / Tamaño:</div>
+              <div class="flex flex-wrap items-center gap-1.5" id="beverage-size-buttons">
+                <!-- Botones generados por JS -->
+              </div>
+            </div>
+
+            <!-- Cuadrícula de Productos -->
+            <div id="pos-products-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <!-- Tarjetas de productos por JS -->
+            </div>
+          </div>
+
+          <!-- COLUMNA DERECHA (1/3): CARRITO ACTUAL / GUARDAR VENTA -->
+          <div class="bg-white rounded-2xl shadow-md border border-gray-200 p-4 sm:p-5 sticky top-20">
+            <div class="flex items-center justify-between border-b border-gray-100 pb-3 mb-3">
+              <h2 class="text-lg font-extrabold text-blue-950 flex items-center gap-2">
+                <span>🧾</span> Venta Actual
+              </h2>
+              <button onclick="clearCart()" class="text-xs font-semibold text-red-600 hover:bg-red-50 px-2.5 py-1 rounded-lg transition cursor-pointer">
+                Vaciar todo
+              </button>
+            </div>
+
+            <!-- Lista de items seleccionados -->
+            <div id="cart-items-list" class="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+              <div class="text-center py-8 text-gray-400 text-sm">
+                Presiona <strong>+</strong> en cualquier producto o usa el botón <strong>Hablar Venta</strong> para agregarlo.
+              </div>
+            </div>
+
+            <!-- Total y Botón Guardar -->
+            <div class="border-t border-gray-200 mt-4 pt-4 space-y-3">
+              <div class="flex justify-between items-center text-sm text-gray-600">
+                <span>Unidades en esta venta:</span>
+                <span id="cart-total-units" class="font-bold text-gray-900">0 unid.</span>
+              </div>
+              <div class="flex justify-between items-center">
+                <span class="text-base font-bold text-gray-800">TOTAL A COBRAR:</span>
+                <span id="cart-total-amount" class="text-2xl font-extrabold text-blue-950">S/ 0.00</span>
+              </div>
+
+              <button 
+                onclick="saveCurrentSale()" 
+                id="btn-save-sale"
+                class="w-full py-4 px-5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-extrabold text-lg rounded-xl shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 transition cursor-pointer">
+                <span>✅</span> <span>GUARDAR VENTA</span>
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- PESTAÑA 2: RESUMEN POR PAQUETES (ACUMULADO DEL DÍA)       -->
+      <!-- ========================================================= -->
+      <section id="view-packages" class="hidden space-y-5">
+        <div class="bg-white p-5 rounded-2xl shadow-sm border border-gray-200 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 class="text-xl font-extrabold text-blue-950">Acumulado del Día por Paquetes</h2>
+            <p class="text-sm text-gray-600 mt-0.5">
+              Conversión automática de botellas/unidades vendidas a <strong>paquetes completos + unidades sueltas</strong> para facilitar tu cuadre.
+            </p>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="pkg-filter-cat" onchange="renderPackagesSummary()" class="border border-gray-300 rounded-xl px-3 py-2 text-sm font-semibold text-gray-700 bg-gray-50">
+              <option value="ALL">Todas las categorías</option>
+              <option value="Aguas">Aguas</option>
+              <option value="Bebidas Deportivas">Bebidas Deportivas</option>
+              <option value="Gaseosas">Gaseosas</option>
+              <option value="Cervezas">Cervezas</option>
+              <option value="Galletas y Snacks">Galletas y Snacks</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Tarjetas resumen rápido -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm">
+            <div class="text-xs font-bold uppercase text-gray-500">Total Paquetes Completos</div>
+            <div class="text-2xl font-extrabold text-blue-950 mt-1" id="stat-full-packages">0 paquetes</div>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm">
+            <div class="text-xs font-bold uppercase text-gray-500">Total Unidades Sueltas</div>
+            <div class="text-2xl font-extrabold text-amber-600 mt-1" id="stat-loose-units">0 unidades</div>
+          </div>
+          <div class="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm">
+            <div class="text-xs font-bold uppercase text-gray-500">Ingreso Total Acumulado</div>
+            <div class="text-2xl font-extrabold text-emerald-600 mt-1" id="stat-pkg-revenue">S/ 0.00</div>
+          </div>
+        </div>
+
+        <!-- Tabla de paquetes -->
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-blue-950 text-white text-xs uppercase tracking-wider">
+                  <th class="py-3.5 px-4">Categoría</th>
+                  <th class="py-3.5 px-4">Producto</th>
+                  <th class="py-3.5 px-4 text-center">Equivalencia</th>
+                  <th class="py-3.5 px-4 text-center">Total Unidades</th>
+                  <th class="py-3.5 px-4">Resultado en Paquetes</th>
+                  <th class="py-3.5 px-4 text-right">Monto Total</th>
+                </tr>
+              </thead>
+              <tbody id="packages-table-body" class="divide-y divide-gray-200 text-sm">
+                <!-- Filas generadas por JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- PESTAÑA 3: HISTORIAL DEL DÍA Y EXPORTACIÓN A EXCEL        -->
+      <!-- ========================================================= -->
+      <section id="view-history" class="hidden space-y-5">
+        
+        <!-- KPIs del Día -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="bg-white p-5 rounded-2xl border border-gray-200 shadow-sm">
+            <span class="text-xs font-bold uppercase text-gray-500">Total Vendido Hoy</span>
+            <div class="text-3xl font-extrabold text-emerald-600 mt-1" id="hist-total-money">S/ 0.00</div>
+          </div>
+          <div class="bg-white p-5 rounded-2xl border border-gray-200 shadow-sm">
+            <span class="text-xs font-bold uppercase text-gray-500">Ventas Registradas</span>
+            <div class="text-3xl font-extrabold text-blue-950 mt-1" id="hist-total-sales">0</div>
+          </div>
+          <div class="bg-white p-5 rounded-2xl border border-gray-200 shadow-sm">
+            <span class="text-xs font-bold uppercase text-gray-500">Unidades Movidas</span>
+            <div class="text-3xl font-extrabold text-gray-800 mt-1" id="hist-total-items">0 unid.</div>
+          </div>
+        </div>
+
+        <!-- Barra de Acciones: Descargar Excel y Cerrar Día -->
+        <div class="bg-blue-950 text-white p-5 rounded-2xl shadow-md flex flex-col lg:flex-row items-center justify-between gap-4">
+          <div>
+            <h3 class="text-lg font-extrabold">Cierre y Exportación Diaria</h3>
+            <p class="text-xs sm:text-sm text-blue-200 mt-0.5">
+              Descarga el Excel consolidado por paquetes para compartirlo o guarda el cierre en tu flujo de caja mensual.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 w-full lg:w-auto justify-end">
+            <button 
+              onclick="exportDailyExcel()" 
+              class="flex-1 lg:flex-none bg-emerald-500 hover:bg-emerald-600 text-blue-950 font-extrabold py-3 px-5 rounded-xl shadow flex items-center justify-center gap-2 transition cursor-pointer">
+              <span>📊</span> <span>Exportar Cierre a Excel</span>
+            </button>
+            <button 
+              onclick="closeDayAndArchive()" 
+              class="flex-1 lg:flex-none bg-amber-500 hover:bg-amber-600 text-blue-950 font-extrabold py-3 px-5 rounded-xl shadow flex items-center justify-center gap-2 transition cursor-pointer">
+              <span>🔒</span> <span>Cerrar Día (Pasar a Mensual)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Lista Cronológica de Ventas del Día -->
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+          <div class="px-5 py-4 border-b border-gray-200 flex items-center justify-between">
+            <h3 class="font-extrabold text-blue-950 text-base">Registro Cronológico de Hoy</h3>
+            <span class="text-xs text-gray-500 font-medium" id="history-date-label">Fecha: --/--/----</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-gray-100 text-gray-700 text-xs uppercase">
+                  <th class="py-3 px-4">Fecha y Hora</th>
+                  <th class="py-3 px-4">Productos Vendidos</th>
+                  <th class="py-3 px-4 text-right">Monto (S/)</th>
+                  <th class="py-3 px-4 text-center">Acción</th>
+                </tr>
+              </thead>
+              <tbody id="history-table-body" class="divide-y divide-gray-200 text-sm">
+                <!-- Filas por JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- PESTAÑA 4: FLUJO DE CAJA MENSUAL                          -->
+      <!-- ========================================================= -->
+      <section id="view-cashflow" class="hidden space-y-5">
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
+            <div>
+              <h2 class="text-xl font-extrabold text-blue-950">Flujo de Caja Mensual</h2>
+              <p class="text-sm text-gray-600">Historial de cierres diarios acumulados por mes.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="text-xs font-bold text-gray-600">Mes:</label>
+              <input type="month" id="cashflow-month-filter" onchange="renderCashflow()" class="border border-gray-300 rounded-xl px-3 py-2 text-sm font-bold text-blue-950 bg-gray-50" />
+              <button onclick="exportMonthlyExcel()" class="bg-blue-900 hover:bg-blue-800 text-white text-sm font-bold px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer">
+                <span>📥</span> <span>Excel Mensual</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="bg-emerald-50 border border-emerald-200 p-4 rounded-xl">
+              <span class="text-xs font-bold uppercase text-emerald-800">Total Ingresos del Mes Seleccionado</span>
+              <div class="text-3xl font-extrabold text-emerald-700 mt-1" id="monthly-total-amount">S/ 0.00</div>
+            </div>
+            <div class="bg-blue-50 border border-blue-200 p-4 rounded-xl">
+              <span class="text-xs font-bold uppercase text-blue-800">Días Cerrados en el Mes</span>
+              <div class="text-3xl font-extrabold text-blue-900 mt-1" id="monthly-days-count">0 días</div>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-gray-100 text-gray-700 text-xs uppercase">
+                  <th class="py-3 px-4">Fecha de Cierre</th>
+                  <th class="py-3 px-4 text-center">N° Ventas</th>
+                  <th class="py-3 px-4">Resumen Destacado</th>
+                  <th class="py-3 px-4 text-right">Ingreso del Día (S/)</th>
+                  <th class="py-3 px-4 text-center">Borrar</th>
+                </tr>
+              </thead>
+              <tbody id="cashflow-table-body" class="divide-y divide-gray-200 text-sm">
+                <!-- Filas por JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================================= -->
+      <!-- PESTAÑA 5: PRODUCTOS (BOTÓN APARTE CON IMAGEN PNG)        -->
+      <!-- ========================================================= -->
+      <section id="view-products" class="hidden space-y-5">
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
+            <div>
+              <h2 class="text-xl font-extrabold text-blue-950">Gestión de Productos</h2>
+              <p class="text-sm text-gray-600">Agrega nuevos productos con su foto en PNG, edita precios, tamaños y unidades por paquete.</p>
+            </div>
+            <button onclick="openProductModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm px-5 py-3 rounded-xl shadow flex items-center gap-2 cursor-pointer">
+              <span>➕</span> <span>Agregar Nuevo Producto</span>
+            </button>
+          </div>
+
+          <!-- Filtro rápido en catálogo -->
+          <div class="flex flex-wrap items-center gap-3">
+            <input 
+              type="text" 
+              id="catalog-search" 
+              oninput="renderCatalogTable()" 
+              placeholder="Buscar en el catálogo..." 
+              class="border border-gray-300 rounded-xl px-3.5 py-2 text-sm w-full sm:w-72 outline-none focus:border-blue-900"
+            />
+            <select id="catalog-filter-cat" onchange="renderCatalogTable()" class="border border-gray-300 rounded-xl px-3.5 py-2 text-sm font-semibold text-gray-700 bg-gray-50">
+              <option value="ALL">Todas las categorías</option>
+              <option value="Aguas">Aguas</option>
+              <option value="Bebidas Deportivas">Bebidas Deportivas</option>
+              <option value="Gaseosas">Gaseosas</option>
+              <option value="Cervezas">Cervezas</option>
+              <option value="Galletas y Snacks">Galletas y Snacks</option>
+            </select>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-blue-950 text-white text-xs uppercase">
+                  <th class="py-3 px-4">Imagen</th>
+                  <th class="py-3 px-4">Categoría / Tamaño</th>
+                  <th class="py-3 px-4">Nombre del Producto</th>
+                  <th class="py-3 px-4 text-right">Precio Unit.</th>
+                  <th class="py-3 px-4 text-center">Unid. por Paquete</th>
+                  <th class="py-3 px-4 text-center">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="catalog-table-body" class="divide-y divide-gray-200 text-sm">
+                <!-- Filas por JS -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- MODAL PARA AGREGAR / EDITAR PRODUCTO (CON SUBIDA DE IMAGEN PNG) -->
+  <div id="product-modal" class="fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 my-8">
+      <div class="flex items-center justify-between border-b pb-3">
+        <h3 id="modal-title" class="text-lg font-extrabold text-blue-950">Nuevo Producto</h3>
+        <button onclick="closeProductModal()" class="text-gray-400 hover:text-gray-700 text-2xl font-bold leading-none cursor-pointer">&times;</button>
+      </div>
+      <input type="hidden" id="edit-prod-id" />
+      <input type="hidden" id="edit-prod-image-data" />
+
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Categoría</label>
+          <select id="edit-prod-cat" onchange="toggleModalSubcat()" class="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm font-semibold">
+            <option value="Aguas">Aguas</option>
+            <option value="Bebidas Deportivas">Bebidas Deportivas</option>
+            <option value="Gaseosas">Gaseosas</option>
+            <option value="Cervezas">Cervezas</option>
+            <option value="Galletas y Snacks">Galletas y Snacks</option>
+          </select>
+        </div>
+
+        <div id="modal-subcat-wrap">
+          <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Tamaño / Presentación de Bebida</label>
+          <select id="edit-prod-subcat" class="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm font-semibold">
+            <option value="">Sin especificar / Estándar</option>
+            <option value="Personal">Personal</option>
+            <option value="1 Litro">1 Litro</option>
+            <option value="1.5 Litros">1.5 Litros</option>
+            <option value="2 Litros">2 Litros</option>
+            <option value="2.5 Litros">2.5 Litros</option>
+            <option value="3 Litros">3 Litros</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Nombre del Producto</label>
+          <input type="text" id="edit-prod-name" placeholder="Ej. Inca Kola 2 Litros" class="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Apodos / Nombres para Voz (separados por coma)</label>
+          <input type="text" id="edit-prod-aliases" placeholder="Ej. bebida tropical, mandarina, espora" class="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm bg-blue-50/40" />
+          <p class="text-[11px] text-gray-400 mt-0.5">Útil para palabras en inglés o difíciles de pronunciar.</p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Precio Unitario (S/)</label>
+            <input type="number" step="0.10" min="0" id="edit-prod-price" placeholder="2.00" class="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm font-bold" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-gray-700 uppercase mb-1">Unid. por Paquete</label>
+            <input type="number" min="1" id="edit-prod-pack" placeholder="12" class="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm font-bold" />
+          </div>
+        </div>
+
+        <!-- Subida de imagen PNG -->
+        <div class="border-t border-gray-100 pt-3">
+          <label class="block text-xs font-bold text-gray-700 uppercase mb-1.5">Imagen del Producto (Formato PNG)</label>
+          <div class="flex items-center gap-3">
+            <div id="image-preview-box" class="w-16 h-16 rounded-xl border-2 border-dashed border-gray-300 bg-gray-50 flex items-center justify-center overflow-hidden shrink-0">
+              <span class="text-xs text-gray-400 text-center px-1">Sin PNG</span>
+            </div>
+            <div class="flex-1 space-y-1.5">
+              <input 
+                type="file" 
+                id="edit-prod-image-file" 
+                accept="image/png" 
+                onchange="handlePngUpload(event)" 
+                class="block w-full text-xs text-gray-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-blue-50 file:text-blue-900 hover:file:bg-blue-100 cursor-pointer"
+              />
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] text-gray-400">Solo archivos .PNG</span>
+                <button type="button" onclick="clearProductImage()" class="text-[11px] font-bold text-red-500 hover:underline cursor-pointer">Quitar imagen</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-3 border-t">
+        <button onclick="closeProductModal()" class="px-4 py-2 rounded-xl text-sm font-bold text-gray-600 hover:bg-gray-100 cursor-pointer">Cancelar</button>
+        <button onclick="saveProductForm()" class="px-5 py-2 rounded-xl text-sm font-bold bg-blue-950 text-white hover:bg-blue-900 cursor-pointer">Guardar Producto</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST DE NOTIFICACIÓN -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2"></div>
+
+  <!-- LÓGICA JAVASCRIPT -->
+  <script>
+    // ==========================================
+    // 1. DATOS INICIALES Y ESTADO GLOBAL
+    // ==========================================
+    const DEFAULT_PRODUCTS = [
+      // Aguas
+      { id: 'p1', category: 'Aguas', subcat: 'Personal', name: 'Agua San Mateo 600ml', price: 2.00, unitsPerPack: 15, image: '' },
+      { id: 'p2', category: 'Aguas', subcat: 'Personal', name: 'Agua Cielo 625ml', price: 1.50, unitsPerPack: 15, image: '' },
+      { id: 'p3', category: 'Aguas', subcat: 'Personal', name: 'Agua San Luis 625ml', price: 2.00, unitsPerPack: 15, image: '' },
+      { id: 'p4', category: 'Aguas', subcat: '1 Litro', name: 'Agua San Mateo 1 Litro', price: 2.50, unitsPerPack: 12, image: '' },
+      { id: 'p5', category: 'Aguas', subcat: '2.5 Litros', name: 'Agua San Luis 2.5 Litros', price: 4.50, unitsPerPack: 6, image: '' },
+      { id: 'p6', category: 'Aguas', subcat: '2.5 Litros', name: 'Agua Cielo 2.5 Litros', price: 3.50, unitsPerPack: 6, image: '' },
+
+      // Bebidas Deportivas
+      { id: 'p7', category: 'Bebidas Deportivas', subcat: 'Personal', name: 'Sporade 500ml (Tropical/Mandarina)', aliases: 'bebida tropical, mandarina, deportiva, espora, esporade', price: 2.50, unitsPerPack: 12, image: '' },
+      { id: 'p8', category: 'Bebidas Deportivas', subcat: 'Personal', name: 'Gatorade 500ml', aliases: 'rehidratante, bebida azul, bebida deportiva grande, geitorade, gatoreid', price: 3.50, unitsPerPack: 12, image: '' },
+      { id: 'p9', category: 'Bebidas Deportivas', subcat: 'Personal', name: 'Powerade 500ml', aliases: 'power, bebida de poder, pauer, powereid', price: 3.00, unitsPerPack: 12, image: '' },
+      { id: 'p10', category: 'Bebidas Deportivas', subcat: '1 Litro', name: 'Sporade 1 Litro', aliases: 'bebida tropical de litro, bebida tropical 1 litro, mandarina de litro, espora litro', price: 4.50, unitsPerPack: 6, image: '' },
+
+      // Gaseosas - Personal
+      { id: 'p11', category: 'Gaseosas', subcat: 'Personal', name: 'Inca Kola Personal 500ml', price: 3.00, unitsPerPack: 12, image: '' },
+      { id: 'p12', category: 'Gaseosas', subcat: 'Personal', name: 'Coca-Cola Personal 500ml', price: 3.00, unitsPerPack: 12, image: '' },
+      { id: 'p13', category: 'Gaseosas', subcat: 'Personal', name: 'Sprite / Fanta Personal 500ml', aliases: 'esprait, gaseosa de limon, fanta naranja', price: 2.50, unitsPerPack: 12, image: '' },
+
+      // Gaseosas - 1 Litro
+      { id: 'p14', category: 'Gaseosas', subcat: '1 Litro', name: 'Inca Kola 1 Litro', price: 5.00, unitsPerPack: 6, image: '' },
+      { id: 'p15', category: 'Gaseosas', subcat: '1 Litro', name: 'Coca-Cola 1 Litro', price: 5.00, unitsPerPack: 6, image: '' },
+
+      // Gaseosas - 1.5 Litros
+      { id: 'p16', category: 'Gaseosas', subcat: '1.5 Litros', name: 'Inca Kola 1.5 Litros', price: 6.50, unitsPerPack: 6, image: '' },
+      { id: 'p17', category: 'Gaseosas', subcat: '1.5 Litros', name: 'Coca-Cola 1.5 Litros', price: 6.50, unitsPerPack: 6, image: '' },
+
+      // Gaseosas - 2 Litros
+      { id: 'p18', category: 'Gaseosas', subcat: '2 Litros', name: 'Inca Kola 2 Litros', price: 8.00, unitsPerPack: 6, image: '' },
+      { id: 'p19', category: 'Gaseosas', subcat: '2 Litros', name: 'Coca-Cola 2 Litros', price: 8.00, unitsPerPack: 6, image: '' },
+
+      // Gaseosas - 2.5 Litros
+      { id: 'p20', category: 'Gaseosas', subcat: '2.5 Litros', name: 'Inca Kola 2.5 Litros', price: 9.50, unitsPerPack: 6, image: '' },
+      { id: 'p21', category: 'Gaseosas', subcat: '2.5 Litros', name: 'Coca-Cola 2.5 Litros', price: 9.50, unitsPerPack: 6, image: '' },
+
+      // Gaseosas - 3 Litros
+      { id: 'p22', category: 'Gaseosas', subcat: '3 Litros', name: 'Inca Kola 3 Litros', price: 11.50, unitsPerPack: 4, image: '' },
+      { id: 'p23', category: 'Gaseosas', subcat: '3 Litros', name: 'Coca-Cola 3 Litros', price: 11.50, unitsPerPack: 4, image: '' },
+
+      // Cervezas
+      { id: 'p24', category: 'Cervezas', subcat: 'Personal', name: 'Pilsen Lata 355ml', price: 4.50, unitsPerPack: 6, image: '' },
+      { id: 'p25', category: 'Cervezas', subcat: '', name: 'Pilsen Callao Botella 630ml', price: 7.50, unitsPerPack: 12, image: '' },
+      { id: 'p26', category: 'Cervezas', subcat: '', name: 'Cristal Botella 630ml', price: 7.00, unitsPerPack: 12, image: '' },
+      { id: 'p27', category: 'Cervezas', subcat: '', name: 'Cusqueña Trigo / Negra 620ml', price: 8.50, unitsPerPack: 12, image: '' },
+
+      // Galletas y Snacks
+      { id: 'p28', category: 'Galletas y Snacks', subcat: '', name: 'Galleta Oreo Paquete', aliases: 'galleta negra, oreo, orio, galleta de chocolate crema', price: 1.50, unitsPerPack: 12, image: '' },
+      { id: 'p29', category: 'Galletas y Snacks', subcat: '', name: 'Galleta Casino (Menta/Fresa/Choc)', price: 1.20, unitsPerPack: 12, image: '' },
+      { id: 'p30', category: 'Galletas y Snacks', subcat: '', name: 'Galleta Soda Field', aliases: 'soda, galleta salada, fiel, soda fiel', price: 1.00, unitsPerPack: 12, image: '' },
+      { id: 'p31', category: 'Galletas y Snacks', subcat: '', name: 'Papas Lays Clásicas', aliases: 'papas fritas, papas, leis, lais, papitas', price: 2.00, unitsPerPack: 12, image: '' },
+      { id: 'p32', category: 'Galletas y Snacks', subcat: '', name: 'Chizitos Fiesta', aliases: 'chisito, chisitos, palito de queso, quesito', price: 1.50, unitsPerPack: 12, image: '' }
+    ];
+
+    const CATEGORIES = [
+      { id: 'ALL', label: 'Todos', icon: '🏪' },
+      { id: 'Aguas', label: 'Aguas', icon: '💧' },
+      { id: 'Bebidas Deportivas', label: 'Deportivas', icon: '⚡' },
+      { id: 'Gaseosas', label: 'Gaseosas', icon: '🥤' },
+      { id: 'Cervezas', label: 'Cervezas', icon: '🍺' },
+      { id: 'Galletas y Snacks', label: 'Galletas/Snacks', icon: '🍪' }
+    ];
+
+    const BEVERAGE_CATEGORIES = ['Aguas', 'Bebidas Deportivas', 'Gaseosas', 'Cervezas'];
+    const BEVERAGE_SIZES = ['ALL', 'Personal', '1 Litro', '1.5 Litros', '2 Litros', '2.5 Litros', '3 Litros'];
+
+    // Estado persistente
+    let products = JSON.parse(localStorage.getItem('gollopez_products_v2')) || DEFAULT_PRODUCTS;
+    let dailySales = JSON.parse(localStorage.getItem('gollopez_daily_sales')) || [];
+    let monthlyClosings = JSON.parse(localStorage.getItem('gollopez_monthly_closings')) || [];
+
+    // Estado de sesión
+    let currentCategory = 'ALL';
+    let currentBeverageSize = 'ALL';
+    let cart = {}; // { productId: quantity }
+
+    // ==========================================
+    // 1B. RECONOCIMIENTO DE VOZ Y PARSEO INTELIGENTE
+    // ==========================================
+    let recognition = null;
+    let isRecording = false;
+
+    const SPANISH_NUMBERS = {
+      'un': 1, 'uno': 1, 'una': 1,
+      'dos': 2, 'tres': 3, 'cuatro': 4, 'cinco': 5,
+      'seis': 6, 'siete': 7, 'ocho': 8, 'nueve': 9, 'diez': 10,
+      'once': 11, 'doce': 12, 'docena': 12, 'media docena': 6
+    };
+
+    const STOP_WORDS = new Set([
+      'botella', 'botellas', 'lata', 'latas', 'paquete', 'paquetes', 'bolsa', 'bolsas',
+      'unidad', 'unidades', 'de', 'del', 'la', 'las', 'el', 'los', 'por', 'favor',
+      'dame', 'vendi', 'vendí', 'venta', 'para', 'con', 'en', 'y', 'o', 'me', 'se'
+    ]);
+
+    function normalizeText(str) {
+      return (str || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9.\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function initSpeechRecognition() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) return null;
+
+      const rec = new SpeechRecognition();
+      rec.lang = 'es-PE';
+      rec.continuous = false;
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+
+      rec.onstart = () => {
+        isRecording = true;
+        const btn = document.getElementById('btn-voice-mic');
+        btn.classList.remove('bg-emerald-500', 'hover:bg-emerald-600', 'text-blue-950');
+        btn.classList.add('bg-red-600', 'hover:bg-red-700', 'text-white', 'recording-pulse');
+        document.getElementById('voice-mic-icon').textContent = '⏹️';
+        document.getElementById('voice-mic-label').textContent = 'Escuchando...';
+      };
+
+      rec.onresult = (event) => {
+        let transcript = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          transcript += event.results[i][0].transcript;
+        }
+        document.getElementById('voice-transcript-input').value = transcript.trim();
+      };
+
+      rec.onerror = (event) => {
+        stopRecordingUI();
+        if (event.error === 'not-allowed') {
+          showToast('Permite el acceso al micrófono en tu navegador para usar voz.', 'warning');
+        } else if (event.error !== 'no-speech') {
+          showToast('Error al escuchar: ' + event.error, 'warning');
+        }
+      };
+
+      rec.onend = () => {
+        stopRecordingUI();
+        const text = document.getElementById('voice-transcript-input').value.trim();
+        if (text) {
+          processTranscriptToCart();
+        }
+      };
+
+      return rec;
+    }
+
+    function stopRecordingUI() {
+      isRecording = false;
+      const btn = document.getElementById('btn-voice-mic');
+      btn.classList.add('bg-emerald-500', 'hover:bg-emerald-600', 'text-blue-950');
+      btn.classList.remove('bg-red-600', 'hover:bg-red-700', 'text-white', 'recording-pulse');
+      document.getElementById('voice-mic-icon').textContent = '🎤';
+      document.getElementById('voice-mic-label').textContent = 'Hablar Venta';
+    }
+
+    function toggleVoiceRecognition() {
+      if (!recognition) {
+        recognition = initSpeechRecognition();
+      }
+      if (!recognition) {
+        showToast('Tu navegador no soporta reconocimiento de voz. Usa Google Chrome o Microsoft Edge.', 'warning');
+        return;
+      }
+
+      if (isRecording) {
+        recognition.stop();
+      } else {
+        document.getElementById('voice-transcript-input').value = '';
+        document.getElementById('voice-feedback').classList.add('hidden');
+        try {
+          recognition.start();
+        } catch (e) {
+          recognition.stop();
+        }
+      }
+    }
+
+    function parseQuantityFromSegment(seg) {
+      let clean = normalizeText(seg);
+      if (clean.startsWith('media docena')) return { qty: 6, rest: clean.replace('media docena', '').trim() };
+
+      const words = clean.split(' ');
+      if (words.length > 0) {
+        const first = words[0];
+        if (/^\d+$/.test(first)) {
+          return { qty: parseInt(first, 10), rest: words.slice(1).join(' ') };
+        }
+        if (SPANISH_NUMBERS[first] !== undefined) {
+          return { qty: SPANISH_NUMBERS[first], rest: words.slice(1).join(' ') };
+        }
+      }
+      return { qty: 1, rest: clean };
+    }
+
+    function detectSizeHint(text) {
+      const t = normalizeText(text);
+      if (t.includes('3 litro') || t.includes('3l') || t.includes('tres litro')) return '3 Litros';
+      if (t.includes('2.5 litro') || t.includes('2 litros y medio') || t.includes('2 litro y medio') || t.includes('dos litros y medio') || t.includes('2.5l')) return '2.5 Litros';
+      if (t.includes('2 litro') || t.includes('2l') || t.includes('dos litro')) return '2 Litros';
+      if (t.includes('1.5 litro') || t.includes('litro y medio') || t.includes('1.5l')) return '1.5 Litros';
+      if (t.includes('1 litro') || t.includes('un litro') || t.includes('1l') || /\blitro\b/.test(t)) return '1 Litro';
+      if (t.includes('personal') || t.includes('500') || t.includes('600') || t.includes('625')) return 'Personal';
+      return '';
+    }
+
+    function findBestProductMatch(phrase) {
+      const normPhrase = normalizeText(phrase);
+      if (!normPhrase) return null;
+
+      const sizeHint = detectSizeHint(normPhrase);
+      const phraseTokens = normPhrase.split(' ').filter(w => w.length > 1 && !STOP_WORDS.has(w));
+      if (phraseTokens.length === 0) return null;
+
+      let bestProd = null;
+      let bestScore = 0;
+
+      products.forEach(p => {
+        const normName = normalizeText(p.name);
+        const normCat = normalizeText(p.category);
+        const normSub = normalizeText(p.subcat);
+        const aliasList = (p.aliases || '')
+          .split(',')
+          .map(a => normalizeText(a))
+          .filter(Boolean);
+        let score = 0;
+
+        // Prioridad máxima si coincide con un apodo/alias de voz exacto o parcial
+        const cleanCoreForAlias = phraseTokens.join(' ');
+        aliasList.forEach(alias => {
+          if (alias === cleanCoreForAlias || normPhrase.includes(alias)) {
+            score += 8;
+          } else {
+            const aliasTokens = alias.split(' ').filter(t => t.length > 2);
+            const matchedAliasToks = aliasTokens.filter(t => phraseTokens.includes(t)).length;
+            if (matchedAliasToks > 0) {
+              score += matchedAliasToks * 3.5;
+            }
+          }
+        });
+
+        phraseTokens.forEach(tok => {
+          if (normName.includes(tok)) score += 3;
+          else if (normCat.includes(tok)) score += 1.5;
+          else if (normSub.includes(tok)) score += 2;
+        });
+
+        // Bonus fuerte si el tamaño mencionado coincide con el del producto
+        if (sizeHint && p.subcat === sizeHint) {
+          score += 4;
+        } else if (sizeHint && p.subcat && p.subcat !== sizeHint) {
+          score -= 2;
+        }
+
+        // Bonus por coincidencia de frase directa en el nombre
+        const cleanCore = phraseTokens.join(' ');
+        if (cleanCore.length > 3 && normName.includes(cleanCore)) {
+          score += 5;
+        }
+
+        if (score > bestScore && score >= 3) {
+          bestScore = score;
+          bestProd = p;
+        }
+      });
+
+      return bestProd;
+    }
+
+    function processTranscriptToCart() {
+      const inputEl = document.getElementById('voice-transcript-input');
+      const feedbackEl = document.getElementById('voice-feedback');
+      const rawText = inputEl.value.trim();
+
+      if (!rawText) {
+        showToast('No hay texto para procesar.', 'warning');
+        return;
+      }
+
+      // Separar por " y ", comas o " más "
+      const segments = rawText
+        .split(/\s+y\s+|,\s*|\s+mas\s+|\s+más\s+/i)
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      const added = [];
+      const notFound = [];
+
+      segments.forEach(seg => {
+        const { qty, rest } = parseQuantityFromSegment(seg);
+        const matched = findBestProductMatch(rest);
+        if (matched) {
+          cart[matched.id] = (cart[matched.id] || 0) + qty;
+          added.push(`${qty}x ${matched.name}`);
+        } else {
+          notFound.push(seg);
+        }
+      });
+
+      renderPosProducts();
+      renderCart();
+
+      feedbackEl.classList.remove('hidden');
+      let html = '';
+      if (added.length > 0) {
+        html += `<span class="text-emerald-300 font-bold">✅ Agregado al carrito:</span> ${added.join(' • ')}`;
+        showToast(`Se agregaron ${added.length} producto(s) por voz.`, 'success');
+      }
+      if (notFound.length > 0) {
+        html += `${added.length > 0 ? '<br/>' : ''}<span class="text-amber-300 font-bold">⚠️ No se reconoció:</span> "${notFound.join('", "')}"`;
+      }
+      feedbackEl.innerHTML = html;
+    }
+
+    // Utilidades de fecha
+    function getTodayISO() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function getFormattedDate() {
+      const now = new Date();
+      return now.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    }
+
+    function getFormattedTime() {
+      const now = new Date();
+      return now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    function formatMoney(num) {
+      return 'S/ ' + Number(num).toFixed(2);
+    }
+
+    function saveToStorage() {
+      try {
+        localStorage.setItem('gollopez_products_v2', JSON.stringify(products));
+        localStorage.setItem('gollopez_daily_sales', JSON.stringify(dailySales));
+        localStorage.setItem('gollopez_monthly_closings', JSON.stringify(monthlyClosings));
+      } catch (e) {
+        showToast('Memoria llena al guardar imagen. Usa imágenes PNG más ligeras.', 'warning');
+      }
+      updateHeaderSummary();
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const bg = type === 'success' ? 'bg-emerald-600' : type === 'warning' ? 'bg-amber-600' : 'bg-blue-900';
+      toast.className = `${bg} text-white font-bold px-5 py-3.5 rounded-xl shadow-xl text-sm flex items-center gap-2 toast-enter`;
+      toast.innerHTML = `<span>${type === 'success' ? '✅' : 'ℹ️'}</span> <span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.remove();
+      }, 3000);
+    }
+
+    // ==========================================
+    // 2. NAVEGACIÓN VERTICAL ENTRE PESTAÑAS
+    // ==========================================
+    function switchTab(tabName) {
+      const tabs = ['pos', 'packages', 'history', 'cashflow', 'products'];
+      tabs.forEach(t => {
+        document.getElementById(`view-${t}`).classList.add('hidden');
+        const btn = document.getElementById(`tab-btn-${t}`);
+        btn.classList.remove('nav-active');
+        btn.classList.add('nav-inactive');
+      });
+
+      document.getElementById(`view-${tabName}`).classList.remove('hidden');
+      const activeBtn = document.getElementById(`tab-btn-${tabName}`);
+      activeBtn.classList.remove('nav-inactive');
+      activeBtn.classList.add('nav-active');
+
+      if (tabName === 'pos') renderPosProducts();
+      if (tabName === 'packages') renderPackagesSummary();
+      if (tabName === 'history') renderDailyHistory();
+      if (tabName === 'cashflow') renderCashflow();
+      if (tabName === 'products') renderCatalogTable();
+    }
+
+    function updateHeaderSummary() {
+      document.getElementById('header-date').textContent = getFormattedDate();
+      document.getElementById('history-date-label').textContent = `Fecha: ${getFormattedDate()}`;
+      const totalToday = dailySales.reduce((acc, s) => acc + s.totalAmount, 0);
+      document.getElementById('header-today-total').textContent = formatMoney(totalToday);
+    }
+
+    // ==========================================
+    // 3. PESTAÑA 1: PUNTO DE VENTA (POS)
+    // ==========================================
+    function renderCategoryButtons() {
+      const container = document.getElementById('category-buttons');
+      container.innerHTML = CATEGORIES.map(cat => {
+        const isActive = currentCategory === cat.id;
+        return `
+          <button 
+            onclick="selectCategory('${cat.id}')" 
+            class="${isActive ? 'cat-active' : 'cat-inactive'} border-2 rounded-xl py-2.5 px-2 flex flex-col items-center justify-center gap-1 transition cursor-pointer shadow-sm">
+            <span class="text-xl">${cat.icon}</span>
+            <span class="text-xs font-extrabold text-center leading-tight">${cat.label}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderBeverageSizeButtons() {
+      const container = document.getElementById('beverage-size-buttons');
+      container.innerHTML = BEVERAGE_SIZES.map(size => {
+        const label = size === 'ALL' ? 'Todos los tamaños' : size;
+        const isActive = currentBeverageSize === size;
+        return `
+          <button 
+            onclick="setBeverageSize('${size}')" 
+            class="px-3 py-1.5 rounded-lg text-xs font-extrabold transition cursor-pointer ${isActive ? 'bg-blue-950 text-white shadow-sm' : 'bg-white text-blue-900 border border-blue-300 hover:bg-blue-100'}">
+            ${label}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectCategory(catId) {
+      currentCategory = catId;
+      const subfilter = document.getElementById('beverage-subfilter');
+      if (BEVERAGE_CATEGORIES.includes(catId) || catId === 'ALL') {
+        subfilter.classList.remove('hidden');
+        renderBeverageSizeButtons();
+      } else {
+        subfilter.classList.add('hidden');
+        currentBeverageSize = 'ALL';
+      }
+      renderCategoryButtons();
+      renderPosProducts();
+    }
+
+    function setBeverageSize(size) {
+      currentBeverageSize = size;
+      renderBeverageSizeButtons();
+      renderPosProducts();
+    }
+
+    function renderPosProducts() {
+      const query = document.getElementById('pos-search').value.toLowerCase().trim();
+      const grid = document.getElementById('pos-products-grid');
+
+      const filtered = products.filter(p => {
+        const matchCat = currentCategory === 'ALL' || p.category === currentCategory;
+        const matchSub = currentBeverageSize === 'ALL' || p.subcat === currentBeverageSize;
+        const matchSearch = p.name.toLowerCase().includes(query) || p.category.toLowerCase().includes(query) || (p.subcat && p.subcat.toLowerCase().includes(query));
+        return matchCat && matchSub && matchSearch;
+      });
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full bg-white p-8 rounded-2xl text-center text-gray-500 border border-gray-200">No se encontraron productos con ese filtro.</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(p => {
+        const qty = cart[p.id] || 0;
+        const badgeSub = p.subcat ? `<span class="text-[11px] bg-blue-100 text-blue-900 px-2 py-0.5 rounded font-bold">${p.subcat}</span>` : '';
+        const imgHtml = p.image 
+          ? `<img src="${p.image}" alt="${p.name}" class="w-14 h-14 object-contain rounded-xl bg-gray-50 border border-gray-200 p-1 shrink-0" />`
+          : `<div class="w-14 h-14 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-xl shrink-0">🥤</div>`;
+
+        return `
+          <div class="bg-white rounded-2xl p-3.5 border-2 ${qty > 0 ? 'border-emerald-500 bg-emerald-50/20' : 'border-gray-200'} shadow-sm flex items-center justify-between gap-3 transition">
+            ${imgHtml}
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[10px] font-bold uppercase text-gray-400">${p.category}</span>
+                ${badgeSub}
+              </div>
+              <h3 class="font-extrabold text-gray-900 text-sm sm:text-base truncate mt-0.5" title="${p.name}">${p.name}</h3>
+              <div class="flex items-center gap-2 mt-1 flex-wrap">
+                <span class="text-sm sm:text-base font-extrabold text-blue-900">${formatMoney(p.price)}</span>
+                <span class="text-[11px] text-gray-500 bg-gray-100 px-2 py-0.5 rounded-md">Paq. x ${p.unitsPerPack}</span>
+              </div>
+            </div>
+
+            <!-- Controles - [ 0 ] + -->
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button 
+                onclick="updateCart('${p.id}', -1)" 
+                class="w-9 h-9 rounded-xl bg-gray-200 hover:bg-gray-300 active:scale-95 text-gray-800 font-extrabold text-lg flex items-center justify-center cursor-pointer">
+                −
+              </button>
+              <span class="w-7 text-center font-extrabold text-base ${qty > 0 ? 'text-emerald-700' : 'text-gray-700'}">${qty}</span>
+              <button 
+                onclick="updateCart('${p.id}', 1)" 
+                class="w-10 h-10 rounded-xl bg-blue-950 hover:bg-blue-800 active:scale-95 text-white font-extrabold text-lg flex items-center justify-center shadow cursor-pointer">
+                +
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateCart(productId, delta) {
+      const current = cart[productId] || 0;
+      const next = current + delta;
+      if (next <= 0) {
+        delete cart[productId];
+      } else {
+        cart[productId] = next;
+      }
+      renderPosProducts();
+      renderCart();
+    }
+
+    function clearCart() {
+      cart = {};
+      renderPosProducts();
+      renderCart();
+    }
+
+    function renderCart() {
+      const list = document.getElementById('cart-items-list');
+      const productIds = Object.keys(cart);
+
+      if (productIds.length === 0) {
+        list.innerHTML = `<div class="text-center py-8 text-gray-400 text-sm">Presiona <strong>+</strong> en cualquier producto o usa el botón <strong>Hablar Venta</strong> para agregarlo.</div>`;
+        document.getElementById('cart-total-units').textContent = '0 unid.';
+        document.getElementById('cart-total-amount').textContent = 'S/ 0.00';
+        return;
+      }
+
+      let totalUnits = 0;
+      let totalAmount = 0;
+
+      list.innerHTML = productIds.map(id => {
+        const prod = products.find(p => p.id === id);
+        if (!prod) return '';
+        const qty = cart[id];
+        const subtotal = qty * prod.price;
+        totalUnits += qty;
+        totalAmount += subtotal;
+
+        return `
+          <div class="flex items-center justify-between bg-gray-50 p-2.5 rounded-xl border border-gray-200 text-sm">
+            <div class="min-w-0 pr-2">
+              <div class="font-bold text-gray-900 truncate">${prod.name}</div>
+              <div class="text-xs text-gray-500">${qty} x ${formatMoney(prod.price)}</div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="font-extrabold text-blue-950">${formatMoney(subtotal)}</span>
+              <button onclick="updateCart('${id}', -${qty})" class="text-red-500 hover:text-red-700 font-bold px-1.5 cursor-pointer" title="Quitar">✕</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('cart-total-units').textContent = `${totalUnits} unid.`;
+      document.getElementById('cart-total-amount').textContent = formatMoney(totalAmount);
+    }
+
+    function saveCurrentSale() {
+      const productIds = Object.keys(cart);
+      if (productIds.length === 0) {
+        showToast('Agrega al menos un producto antes de guardar.', 'warning');
+        return;
+      }
+
+      const items = [];
+      let totalAmount = 0;
+      let totalUnits = 0;
+
+      productIds.forEach(id => {
+        const prod = products.find(p => p.id === id);
+        if (prod) {
+          const qty = cart[id];
+          const subtotal = qty * prod.price;
+          items.push({
+            productId: prod.id,
+            category: prod.category,
+            name: prod.name,
+            qty: qty,
+            unitPrice: prod.price,
+            subtotal: subtotal
+          });
+          totalAmount += subtotal;
+          totalUnits += qty;
+        }
+      });
+
+      const saleRecord = {
+        id: 'S-' + Date.now(),
+        date: getFormattedDate(),
+        time: getFormattedTime(),
+        items: items,
+        totalUnits: totalUnits,
+        totalAmount: totalAmount
+      };
+
+      dailySales.unshift(saleRecord);
+      saveToStorage();
+      clearCart();
+      document.getElementById('voice-transcript-input').value = '';
+      document.getElementById('voice-feedback').classList.add('hidden');
+      showToast(`Venta guardada (${formatMoney(totalAmount)})`, 'success');
+    }
+
+    // ==========================================
+    // 4. LÓGICA DE CONVERSIÓN A PAQUETES
+    // ==========================================
+    function getConsolidatedPackagesData() {
+      const map = {};
+      dailySales.forEach(sale => {
+        sale.items.forEach(item => {
+          if (!map[item.productId]) {
+            const prodRef = products.find(p => p.id === item.productId);
+            map[item.productId] = {
+              productId: item.productId,
+              category: prodRef ? prodRef.category : item.category,
+              name: prodRef ? prodRef.name : item.name,
+              unitsPerPack: prodRef ? prodRef.unitsPerPack : 12,
+              totalUnits: 0,
+              totalAmount: 0
+            };
+          }
+          map[item.productId].totalUnits += item.qty;
+          map[item.productId].totalAmount += item.subtotal;
+        });
+      });
+
+      return Object.values(map).map(entry => {
+        const fullPackages = Math.floor(entry.totalUnits / entry.unitsPerPack);
+        const looseUnits = entry.totalUnits % entry.unitsPerPack;
+        return {
+          ...entry,
+          fullPackages,
+          looseUnits,
+          formattedPackageText: `${fullPackages} paq. y ${looseUnits} unid.`
+        };
+      }).sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
+    }
+
+    function renderPackagesSummary() {
+      const filterCat = document.getElementById('pkg-filter-cat').value;
+      const tbody = document.getElementById('packages-table-body');
+      let consolidated = getConsolidatedPackagesData();
+
+      if (filterCat !== 'ALL') {
+        consolidated = consolidated.filter(c => c.category === filterCat);
+      }
+
+      let sumPackages = 0;
+      let sumLoose = 0;
+      let sumMoney = 0;
+
+      consolidated.forEach(c => {
+        sumPackages += c.fullPackages;
+        sumLoose += c.looseUnits;
+        sumMoney += c.totalAmount;
+      });
+
+      document.getElementById('stat-full-packages').textContent = `${sumPackages} paquetes`;
+      document.getElementById('stat-loose-units').textContent = `${sumLoose} unidades`;
+      document.getElementById('stat-pkg-revenue').textContent = formatMoney(sumMoney);
+
+      if (consolidated.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-gray-400">Aún no hay ventas registradas hoy para calcular paquetes.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = consolidated.map(c => `
+        <tr class="hover:bg-blue-50/40 transition">
+          <td class="py-3.5 px-4 font-semibold text-gray-600">${c.category}</td>
+          <td class="py-3.5 px-4 font-extrabold text-gray-900">${c.name}</td>
+          <td class="py-3.5 px-4 text-center text-xs text-gray-500">1 paq = ${c.unitsPerPack} unid.</td>
+          <td class="py-3.5 px-4 text-center font-bold text-gray-800">${c.totalUnits} unid.</td>
+          <td class="py-3.5 px-4">
+            <span class="inline-flex items-center gap-1.5 bg-blue-100 text-blue-950 font-extrabold px-3 py-1 rounded-lg text-sm">
+              📦 ${c.fullPackages} Paquetes + ${c.looseUnits} sueltas
+            </span>
+          </td>
+          <td class="py-3.5 px-4 text-right font-extrabold text-emerald-700">${formatMoney(c.totalAmount)}</td>
+        </tr>
+      `).join('');
+    }
+
+    // ==========================================
+    // 5. HISTORIAL DEL DÍA Y EXPORTACIÓN EXCEL
+    // ==========================================
+    function renderDailyHistory() {
+      const tbody = document.getElementById('history-table-body');
+      const totalMoney = dailySales.reduce((acc, s) => acc + s.totalAmount, 0);
+      const totalItems = dailySales.reduce((acc, s) => acc + s.totalUnits, 0);
+
+      document.getElementById('hist-total-money').textContent = formatMoney(totalMoney);
+      document.getElementById('hist-total-sales').textContent = dailySales.length;
+      document.getElementById('hist-total-items').textContent = `${totalItems} unid.`;
+
+      if (dailySales.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-gray-400">No hay ventas registradas el día de hoy.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = dailySales.map(sale => {
+        const summaryText = sale.items.map(i => `<span class="inline-block bg-gray-100 border border-gray-200 rounded px-2 py-0.5 text-xs mr-1 mb-1"><strong>${i.qty}x</strong> ${i.name}</span>`).join('');
+        return `
+          <tr class="hover:bg-gray-50">
+            <td class="py-3 px-4 whitespace-nowrap">
+              <div class="font-bold text-gray-900">${sale.time}</div>
+              <div class="text-xs text-gray-400">${sale.date}</div>
+            </td>
+            <td class="py-3 px-4">${summaryText}</td>
+            <td class="py-3 px-4 text-right font-extrabold text-blue-950 whitespace-nowrap">${formatMoney(sale.totalAmount)}</td>
+            <td class="py-3 px-4 text-center">
+              <button onclick="deleteSale('${sale.id}')" class="text-red-500 hover:bg-red-50 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer">
+                Eliminar
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function deleteSale(saleId) {
+      if (!confirm('¿Deseas eliminar esta venta del registro de hoy?')) return;
+      dailySales = dailySales.filter(s => s.id !== saleId);
+      saveToStorage();
+      renderDailyHistory();
+      showToast('Venta eliminada.', 'info');
+    }
+
+    function exportDailyExcel() {
+      const consolidated = getConsolidatedPackagesData();
+      if (consolidated.length === 0) {
+        showToast('No hay ventas hoy para exportar a Excel.', 'warning');
+        return;
+      }
+
+      const rows = consolidated.map(item => ({
+        'Tipo de Producto': item.category,
+        'Nombre de Producto': item.name,
+        'Cantidad (Paquetes y Unidades)': `${item.fullPackages} paquetes y ${item.looseUnits} unid.`,
+        'Monto Total (S/)': Number(item.totalAmount.toFixed(2))
+      }));
+
+      const grandTotal = consolidated.reduce((acc, item) => acc + item.totalAmount, 0);
+
+      rows.push({
+        'Tipo de Producto': '',
+        'Nombre de Producto': 'TOTAL GENERAL DEL DÍA',
+        'Cantidad (Paquetes y Unidades)': '',
+        'Monto Total (S/)': Number(grandTotal.toFixed(2))
+      });
+
+      const worksheet = XLSX.utils.json_to_sheet(rows);
+      worksheet['!cols'] = [
+        { wch: 22 },
+        { wch: 36 },
+        { wch: 30 },
+        { wch: 18 }
+      ];
+
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Cierre Diario');
+
+      const fileName = `Ventas_Tienda_Gol_Lopez_${getTodayISO()}.xlsx`;
+      XLSX.writeFile(workbook, fileName);
+      showToast(`Excel descargado: ${fileName}`, 'success');
+    }
+
+    function closeDayAndArchive() {
+      if (dailySales.length === 0) {
+        showToast('No hay ventas hoy para cerrar el día.', 'warning');
+        return;
+      }
+
+      const totalDay = dailySales.reduce((acc, s) => acc + s.totalAmount, 0);
+      const confirmMsg = `¿Confirmas el CIERRE DEL DÍA por un total de ${formatMoney(totalDay)}?\n\nEsto guardará el ingreso de hoy en el Flujo de Caja Mensual y dejará el contador diario en cero para mañana.`;
+      if (!confirm(confirmMsg)) return;
+
+      const consolidated = getConsolidatedPackagesData();
+      const topProducts = consolidated
+        .slice(0, 3)
+        .map(c => `${c.name} (${c.fullPackages}p + ${c.looseUnits}u)`)
+        .join(', ');
+
+      monthlyClosings.unshift({
+        id: 'C-' + Date.now(),
+        isoDate: getTodayISO(),
+        displayDate: getFormattedDate(),
+        salesCount: dailySales.length,
+        summary: topProducts || 'Varios productos',
+        totalAmount: totalDay
+      });
+
+      dailySales = [];
+      saveToStorage();
+      renderDailyHistory();
+      showToast('Día cerrado y guardado en Flujo de Caja Mensual.', 'success');
+    }
+
+    // ==========================================
+    // 6. FLUJO DE CAJA MENSUAL
+    // ==========================================
+    function renderCashflow() {
+      const monthInput = document.getElementById('cashflow-month-filter');
+      if (!monthInput.value) {
+        monthInput.value = getTodayISO().slice(0, 7);
+      }
+      const selectedMonth = monthInput.value;
+
+      const filtered = monthlyClosings.filter(c => c.isoDate.startsWith(selectedMonth));
+      const totalMonth = filtered.reduce((acc, c) => acc + c.totalAmount, 0);
+
+      document.getElementById('monthly-total-amount').textContent = formatMoney(totalMonth);
+      document.getElementById('monthly-days-count').textContent = `${filtered.length} días`;
+
+      const tbody = document.getElementById('cashflow-table-body');
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-gray-400">No hay cierres diarios registrados en este mes.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(c => `
+        <tr class="hover:bg-gray-50">
+          <td class="py-3 px-4 font-bold text-gray-900">${c.displayDate}</td>
+          <td class="py-3 px-4 text-center">${c.salesCount} ventas</td>
+          <td class="py-3 px-4 text-xs text-gray-600">${c.summary}</td>
+          <td class="py-3 px-4 text-right font-extrabold text-emerald-700">${formatMoney(c.totalAmount)}</td>
+          <td class="py-3 px-4 text-center">
+            <button onclick="deleteClosing('${c.id}')" class="text-red-500 hover:underline text-xs font-bold cursor-pointer">Eliminar</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function deleteClosing(id) {
+      if (!confirm('¿Eliminar este registro de cierre diario del flujo mensual?')) return;
+      monthlyClosings = monthlyClosings.filter(c => c.id !== id);
+      saveToStorage();
+      renderCashflow();
+    }
+
+    function exportMonthlyExcel() {
+      const selectedMonth = document.getElementById('cashflow-month-filter').value;
+      const filtered = monthlyClosings.filter(c => c.isoDate.startsWith(selectedMonth));
+      if (filtered.length === 0) {
+        showToast('No hay cierres registrados en el mes seleccionado.', 'warning');
+        return;
+      }
+
+      const rows = filtered.map(c => ({
+        'Fecha': c.displayDate,
+        'Cantidad de Ventas': c.salesCount,
+        'Productos Destacados': c.summary,
+        'Ingreso Total del Día (S/)': Number(c.totalAmount.toFixed(2))
+      }));
+
+      const totalMonth = filtered.reduce((acc, c) => acc + c.totalAmount, 0);
+      rows.push({
+        'Fecha': 'TOTAL DEL MES',
+        'Cantidad de Ventas': '',
+        'Productos Destacados': '',
+        'Ingreso Total del Día (S/)': Number(totalMonth.toFixed(2))
+      });
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws['!cols'] = [{ wch: 18 }, { wch: 20 }, { wch: 42 }, { wch: 24 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Flujo Mensual');
+      XLSX.writeFile(wb, `Flujo_Caja_Tienda_Gol_Lopez_${selectedMonth}.xlsx`);
+      showToast('Excel mensual descargado.', 'success');
+    }
+
+    // ==========================================
+    // 7. GESTIÓN DE PRODUCTOS (CON IMAGEN PNG)
+    // ==========================================
+    function renderCatalogTable() {
+      const tbody = document.getElementById('catalog-table-body');
+      const search = (document.getElementById('catalog-search')?.value || '').toLowerCase().trim();
+      const catFilter = document.getElementById('catalog-filter-cat')?.value || 'ALL';
+
+      const filtered = products.filter(p => {
+        const matchCat = catFilter === 'ALL' || p.category === catFilter;
+        const matchSearch = p.name.toLowerCase().includes(search) || p.category.toLowerCase().includes(search);
+        return matchCat && matchSearch;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-gray-400">No se encontraron productos.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(p => {
+        const thumb = p.image 
+          ? `<img src="${p.image}" alt="${p.name}" class="w-12 h-12 object-contain rounded-lg border border-gray-200 bg-gray-50 p-1" />`
+          : `<div class="w-12 h-12 rounded-lg bg-gray-100 border border-gray-200 flex items-center justify-center text-xs text-gray-400">Sin PNG</div>`;
+
+        return `
+          <tr class="hover:bg-gray-50">
+            <td class="py-2.5 px-4">${thumb}</td>
+            <td class="py-2.5 px-4 text-xs font-bold text-gray-600">
+              ${p.category} ${p.subcat ? `<span class="bg-blue-100 text-blue-900 px-2 py-0.5 rounded ml-1">${p.subcat}</span>` : ''}
+            </td>
+            <td class="py-2.5 px-4 font-bold text-gray-900">${p.name}</td>
+            <td class="py-2.5 px-4 text-right font-extrabold text-blue-950">${formatMoney(p.price)}</td>
+            <td class="py-2.5 px-4 text-center"><span class="bg-gray-100 px-2.5 py-1 rounded-lg font-bold text-xs">${p.unitsPerPack} unid.</span></td>
+            <td class="py-2.5 px-4 text-center space-x-2 whitespace-nowrap">
+              <button onclick="openProductModal('${p.id}')" class="text-blue-700 hover:underline font-bold text-xs cursor-pointer">Editar</button>
+              <button onclick="deleteProduct('${p.id}')" class="text-red-600 hover:underline font-bold text-xs cursor-pointer">Borrar</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function toggleModalSubcat() {
+      const cat = document.getElementById('edit-prod-cat').value;
+      const wrap = document.getElementById('modal-subcat-wrap');
+      if (BEVERAGE_CATEGORIES.includes(cat)) {
+        wrap.classList.remove('hidden');
+      } else {
+        wrap.classList.add('hidden');
+        document.getElementById('edit-prod-subcat').value = '';
+      }
+    }
+
+    function updateImagePreview(base64Data) {
+      const box = document.getElementById('image-preview-box');
+      if (base64Data) {
+        box.innerHTML = `<img src="${base64Data}" class="w-full h-full object-contain p-1" />`;
+      } else {
+        box.innerHTML = `<span class="text-xs text-gray-400 text-center px-1">Sin PNG</span>`;
+      }
+    }
+
+    function handlePngUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      if (file.type !== 'image/png') {
+        showToast('Por favor selecciona únicamente una imagen en formato PNG (.png).', 'warning');
+        event.target.value = '';
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+          const maxDim = 220;
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const pngDataUrl = canvas.toDataURL('image/png');
+          document.getElementById('edit-prod-image-data').value = pngDataUrl;
+          updateImagePreview(pngDataUrl);
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearProductImage() {
+      document.getElementById('edit-prod-image-data').value = '';
+      document.getElementById('edit-prod-image-file').value = '';
+      updateImagePreview('');
+    }
+
+    function openProductModal(prodId = null) {
+      const modal = document.getElementById('product-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      document.getElementById('edit-prod-image-file').value = '';
+
+      if (prodId) {
+        const p = products.find(item => item.id === prodId);
+        document.getElementById('modal-title').textContent = 'Editar Producto';
+        document.getElementById('edit-prod-id').value = p.id;
+        document.getElementById('edit-prod-cat').value = p.category;
+        document.getElementById('edit-prod-subcat').value = p.subcat || '';
+        document.getElementById('edit-prod-name').value = p.name;
+        document.getElementById('edit-prod-aliases').value = p.aliases || '';
+        document.getElementById('edit-prod-price').value = p.price;
+        document.getElementById('edit-prod-pack').value = p.unitsPerPack;
+        document.getElementById('edit-prod-image-data').value = p.image || '';
+        updateImagePreview(p.image || '');
+      } else {
+        document.getElementById('modal-title').textContent = 'Agregar Nuevo Producto';
+        document.getElementById('edit-prod-id').value = '';
+        document.getElementById('edit-prod-cat').value = 'Gaseosas';
+        document.getElementById('edit-prod-subcat').value = 'Personal';
+        document.getElementById('edit-prod-name').value = '';
+        document.getElementById('edit-prod-aliases').value = '';
+        document.getElementById('edit-prod-price').value = '';
+        document.getElementById('edit-prod-pack').value = '12';
+        document.getElementById('edit-prod-image-data').value = '';
+        updateImagePreview('');
+      }
+      toggleModalSubcat();
+    }
+
+    function closeProductModal() {
+      const modal = document.getElementById('product-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function saveProductForm() {
+      const id = document.getElementById('edit-prod-id').value;
+      const category = document.getElementById('edit-prod-cat').value;
+      const subcat = BEVERAGE_CATEGORIES.includes(category) ? document.getElementById('edit-prod-subcat').value : '';
+      const name = document.getElementById('edit-prod-name').value.trim();
+      const aliases = document.getElementById('edit-prod-aliases').value.trim();
+      const price = parseFloat(document.getElementById('edit-prod-price').value);
+      const unitsPerPack = parseInt(document.getElementById('edit-prod-pack').value, 10);
+      const image = document.getElementById('edit-prod-image-data').value || '';
+
+      if (!name || isNaN(price) || price <= 0 || isNaN(unitsPerPack) || unitsPerPack < 1) {
+        showToast('Completa correctamente el nombre, precio y unidades por paquete.', 'warning');
+        return;
+      }
+
+      if (id) {
+        const idx = products.findIndex(p => p.id === id);
+        if (idx !== -1) {
+          products[idx] = { id, category, subcat, name, aliases, price, unitsPerPack, image };
+        }
+        showToast('Producto actualizado.', 'success');
+      } else {
+        products.push({
+          id: 'p-' + Date.now(),
+          category,
+          subcat,
+          name,
+          aliases,
+          price,
+          unitsPerPack,
+          image
+        });
+        showToast('Producto agregado al catálogo.', 'success');
+      }
+
+      saveToStorage();
+      closeProductModal();
+      renderCatalogTable();
+      renderPosProducts();
+    }
+
+    function deleteProduct(id) {
+      if (!confirm('¿Eliminar este producto del catálogo?')) return;
+      products = products.filter(p => p.id !== id);
+      saveToStorage();
+      renderCatalogTable();
+      renderPosProducts();
+      showToast('Producto eliminado.', 'info');
+    }
+
+    // Inicialización al cargar
+    window.addEventListener('DOMContentLoaded', () => {
+      updateHeaderSummary();
+      renderCategoryButtons();
+      document.getElementById('beverage-subfilter').classList.remove('hidden');
+      renderBeverageSizeButtons();
+      renderPosProducts();
+      renderCart();
+    });
+  </script>
+</body>
+</html>
