@@ -1,0 +1,2557 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tienda Gol Lopez - Control de Ventas y Flujo de Caja (Multi-Usuario)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS / XLSX para exportar e importar Excel real -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f4f4f5;
+      color: #18181b;
+    }
+    .nav-active {
+      background-color: #b91c1c;
+      color: #ffffff;
+      box-shadow: 0 4px 12px -1px rgba(185, 28, 28, 0.35);
+    }
+    .nav-inactive {
+      background-color: #ffffff;
+      color: #27272a;
+      border: 1px solid #e4e4e7;
+    }
+    .nav-inactive:hover {
+      background-color: #fef2f2;
+      border-color: #fca5a5;
+      color: #991b1b;
+    }
+    .cat-active {
+      background-color: #b91c1c;
+      color: #ffffff;
+      border-color: #991b1b;
+    }
+    .cat-inactive {
+      background-color: #ffffff;
+      color: #27272a;
+      border-color: #d4d4d8;
+    }
+    .cat-inactive:hover {
+      border-color: #b91c1c;
+      background-color: #fef2f2;
+      color: #991b1b;
+    }
+    @keyframes slideUp {
+      from { transform: translateY(100%); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .toast-enter {
+      animation: slideUp 0.25s ease-out forwards;
+    }
+    @keyframes pulseRing {
+      0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.6); }
+      70% { box-shadow: 0 0 0 12px rgba(220, 38, 38, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+    }
+    .recording-pulse {
+      animation: pulseRing 1.4s infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ========================================================= -->
+  <!-- PANTALLA DE LOGIN CON GOOGLE (BLOQUEA HASTA INICIAR)      -->
+  <!-- ========================================================= -->
+  <div id="auth-screen" class="fixed inset-0 bg-gradient-to-br from-zinc-950 via-red-950 to-zinc-900 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-7 sm:p-8 shadow-2xl space-y-6 text-center border-t-4 border-red-600">
+      <div class="flex flex-col items-center gap-3">
+        <div class="bg-gradient-to-br from-red-600 to-orange-500 text-white font-extrabold rounded-2xl w-16 h-16 flex items-center justify-center text-3xl shadow-lg">
+          GL
+        </div>
+        <div>
+          <h1 class="text-2xl font-extrabold text-zinc-900 tracking-tight">Tienda Gol Lopez</h1>
+          <p class="text-sm text-zinc-500 mt-1">Sistema de Ventas y Flujo de Caja en Vivo</p>
+        </div>
+      </div>
+
+      <div class="bg-red-50 border border-red-200 rounded-2xl p-4 text-left text-xs text-zinc-800 space-y-1.5">
+        <div class="font-extrabold uppercase tracking-wide text-red-800">Acceso Multi-Usuario (Máx. 4 cuentas)</div>
+        <p>• <strong>Administradora:</strong> jenniferlopezmishti@gmail.com (control total y cierre de flujo diario/mensual).</p>
+        <p>• <strong>Equipo (3 usuarios):</strong> registro de ventas, voz, notas de fiados y descarga de Excel diario.</p>
+      </div>
+
+      <button
+        onclick="loginWithGoogle()"
+        id="btn-google-login"
+        class="w-full py-3.5 px-5 bg-white hover:bg-zinc-50 active:scale-[0.99] border-2 border-zinc-300 rounded-2xl font-bold text-zinc-800 shadow-sm flex items-center justify-center gap-3 transition cursor-pointer">
+        <svg class="w-5 h-5" viewBox="0 0 24 24">
+          <path fill="#4285F4" d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+          <path fill="#34A853" d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24z"/>
+          <path fill="#FBBC05" d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 000 10.76l3.98-3.09z"/>
+          <path fill="#EA4335" d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+        </svg>
+        <span>Iniciar sesión con Google</span>
+      </button>
+
+      <div id="auth-status-msg" class="text-xs font-semibold text-red-600 hidden"></div>
+    </div>
+  </div>
+
+  <!-- ========================================================= -->
+  <!-- APLICACIÓN PRINCIPAL                                      -->
+  <!-- ========================================================= -->
+  <div id="app-shell" class="hidden min-h-screen flex-col flex">
+
+    <!-- HEADER SUPERIOR -->
+    <header class="bg-zinc-950 text-white shadow-md sticky top-0 z-30 border-b-4 border-red-600">
+      <div class="max-w-[1440px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-3">
+          <div class="bg-gradient-to-br from-red-600 to-orange-500 text-white font-extrabold rounded-xl w-11 h-11 flex items-center justify-center text-xl shadow">
+            GL
+          </div>
+          <div>
+            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight leading-tight">Tienda Gol Lopez</h1>
+            <p class="text-xs text-zinc-300 flex items-center gap-1.5">
+              <span id="sync-dot" class="inline-block w-2 h-2 rounded-full bg-emerald-400"></span>
+              <span id="sync-status-text">En línea • Sincronizado</span>
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <!-- Total Hoy -->
+          <div class="flex items-center gap-3 bg-zinc-900 px-3.5 py-1.5 rounded-xl border border-zinc-700">
+            <div class="text-right">
+              <div class="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Ventas Hoy (<span id="header-date">--/--/----</span>)</div>
+              <div class="text-base sm:text-lg font-extrabold text-emerald-400" id="header-today-total">S/ 0.00</div>
+            </div>
+          </div>
+
+          <!-- Usuario Actual -->
+          <div class="flex items-center gap-2 bg-zinc-900 px-3 py-1.5 rounded-xl border border-zinc-700">
+            <img id="user-avatar" src="" alt="avatar" class="w-8 h-8 rounded-full border border-red-400 hidden object-cover" />
+            <div class="text-left leading-tight">
+              <div class="text-xs font-extrabold text-white truncate max-w-[140px]" id="user-display-name">Usuario</div>
+              <div class="text-[10px] font-bold" id="user-role-badge">
+                <span class="text-zinc-300">Ventas</span>
+              </div>
+            </div>
+            <button onclick="logoutUser()" class="ml-1 text-[11px] font-bold bg-red-600/20 hover:bg-red-600/40 text-red-200 px-2.5 py-1.5 rounded-lg cursor-pointer transition" title="Cerrar sesión">
+              Salir
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- CONTENEDOR PRINCIPAL -->
+    <div class="max-w-[1440px] w-full mx-auto px-4 py-5 flex-1 flex flex-col md:flex-row gap-5 items-start">
+
+      <!-- MENÚ LATERAL (EN EL ORDEN SOLICITADO) -->
+      <aside class="w-full md:w-64 shrink-0 md:sticky md:top-20 bg-white p-3 rounded-2xl shadow-sm border border-zinc-200 space-y-2">
+        <div class="text-[11px] font-extrabold uppercase tracking-wider text-zinc-400 px-2 pb-2 border-b border-zinc-100">
+          Menú Principal
+        </div>
+        <nav class="flex flex-col gap-2">
+          <button onclick="switchTab('pos')" id="tab-btn-pos" class="nav-active w-full py-3 px-3.5 rounded-xl font-bold text-sm flex items-center gap-3 text-left transition cursor-pointer">
+            <span class="text-lg">🛒</span> <span>1. Registrar Venta</span>
+          </button>
+          <button onclick="switchTab('history')" id="tab-btn-history" class="nav-inactive w-full py-3 px-3.5 rounded-xl font-bold text-sm flex items-center gap-3 text-left transition cursor-pointer">
+            <span class="text-lg">📋</span> <span>2. Historial y Excel</span>
+          </button>
+          <button onclick="switchTab('packages')" id="tab-btn-packages" class="nav-inactive w-full py-3 px-3.5 rounded-xl font-bold text-sm flex items-center gap-3 text-left transition cursor-pointer">
+            <span class="text-lg">📦</span> <span>3. Resumen Paquetes</span>
+          </button>
+          <button onclick="switchTab('products')" id="tab-btn-products" class="nav-inactive w-full py-3 px-3.5 rounded-xl font-bold text-sm flex items-center gap-3 text-left transition cursor-pointer">
+            <span class="text-lg">🏷️</span> <span>4. Productos</span>
+          </button>
+          <button onclick="switchTab('cashflow')" id="tab-btn-cashflow" class="nav-inactive w-full py-3 px-3.5 rounded-xl font-bold text-sm flex items-center gap-3 text-left transition cursor-pointer">
+            <span class="text-lg">💰</span> <span>5. Flujo de Caja</span>
+          </button>
+          <button onclick="switchTab('notes')" id="tab-btn-notes" class="nav-inactive w-full py-3 px-3.5 rounded-xl font-bold text-sm flex items-center justify-between text-left transition cursor-pointer">
+            <span class="flex items-center gap-3"><span class="text-lg">📝</span> <span>6. Notas y Fiados</span></span>
+            <span id="pending-notes-badge" class="hidden bg-amber-500 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full">0</span>
+          </button>
+        </nav>
+
+        <!-- Lista de usuarios conectados / registrados -->
+        <div class="pt-3 mt-2 border-t border-zinc-100 px-1.5">
+          <div class="text-[10px] font-extrabold uppercase tracking-wider text-zinc-400 mb-2 flex items-center justify-between">
+            <span>Equipo Registrado</span>
+            <span id="team-count-badge" class="bg-red-100 text-red-900 px-1.5 py-0.5 rounded font-bold">0/4</span>
+          </div>
+          <div id="team-users-list" class="space-y-1.5 text-xs">
+            <div class="text-zinc-400 text-[11px]">Cargando usuarios...</div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- ÁREA DE CONTENIDO -->
+      <main class="flex-1 w-full min-w-0">
+
+        <!-- ========================================================= -->
+        <!-- PESTAÑA 1: REGISTRAR VENTA (VOZ -> CARRITO -> MANUAL)     -->
+        <!-- ========================================================= -->
+        <section id="view-pos" class="space-y-4">
+
+          <!-- 1. PANEL DE REGISTRO RÁPIDO POR VOZ -->
+          <div class="bg-gradient-to-r from-red-800 via-red-700 to-orange-600 text-white p-4 sm:p-5 rounded-2xl shadow-md border border-red-900/30 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base sm:text-lg font-extrabold flex items-center gap-2">
+                  <span>🎙️</span> <span>Registro Rápido por Voz</span>
+                </h2>
+                <p class="text-xs text-red-100 mt-0.5">
+                  Ej: <em>"5 pilsen botella y 2 sporade mandarina"</em> o usa el micrófono del teclado.
+                </p>
+              </div>
+              <button
+                onclick="toggleVoiceRecognition()"
+                id="btn-voice-mic"
+                class="shrink-0 bg-emerald-500 hover:bg-emerald-600 text-zinc-950 font-extrabold text-sm px-5 py-3 rounded-xl shadow flex items-center justify-center gap-2 transition cursor-pointer">
+                <span id="voice-mic-icon" class="text-lg">🎤</span>
+                <span id="voice-mic-label">Hablar Venta</span>
+              </button>
+            </div>
+
+            <div class="bg-zinc-950/60 border border-white/20 rounded-xl p-2.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <input
+                type="text"
+                id="voice-transcript-input"
+                placeholder="Aquí aparecerá lo que dijiste (también puedes dictar con el teclado)..."
+                class="flex-1 bg-transparent text-sm text-white placeholder-red-100/70 outline-none px-1.5"
+              />
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button
+                  onclick="processTranscriptToCart()"
+                  class="bg-white text-red-800 hover:bg-red-50 text-xs font-extrabold px-3.5 py-2 rounded-lg transition cursor-pointer shadow-sm">
+                  Agregar al Carrito
+                </button>
+                <button
+                  onclick="document.getElementById('voice-transcript-input').value=''; document.getElementById('voice-feedback').classList.add('hidden');"
+                  class="text-red-100 hover:text-white text-xs font-semibold px-2 py-2 rounded-lg cursor-pointer"
+                  title="Limpiar texto">
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            <div id="voice-feedback" class="hidden text-xs bg-zinc-950/75 border border-white/20 rounded-lg px-3 py-2 text-white"></div>
+          </div>
+
+          <!-- 2. VENTA ACTUAL (INMEDIATAMENTE DEBAJO DE VOZ PARA VERLO FÁCIL EN CELULAR) -->
+          <div class="bg-white rounded-2xl shadow-md border-2 border-zinc-200 p-4 sm:p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-100 pb-3 mb-3">
+              <h2 class="text-base sm:text-lg font-extrabold text-zinc-900 flex items-center gap-2">
+                <span>🧾</span> <span>Venta Actual</span>
+                <span id="cart-badge-count" class="bg-red-100 text-red-800 text-xs font-extrabold px-2 py-0.5 rounded-full">0 unid.</span>
+              </h2>
+              <button onclick="clearCart()" class="text-xs font-bold text-red-600 hover:bg-red-50 px-2.5 py-1 rounded-lg transition cursor-pointer">
+                Vaciar todo
+              </button>
+            </div>
+
+            <div id="cart-items-list" class="space-y-2 max-h-64 overflow-y-auto pr-1">
+              <div class="text-center py-5 text-zinc-400 text-sm">
+                Usa <strong>Hablar Venta</strong> o el buscador/categorías de abajo para agregar productos.
+              </div>
+            </div>
+
+            <div class="border-t border-zinc-200 mt-3 pt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div class="flex items-baseline justify-between sm:justify-start gap-3">
+                <span class="text-xs font-bold uppercase text-zinc-500">Total a Cobrar:</span>
+                <span id="cart-total-amount" class="text-2xl font-extrabold text-red-700">S/ 0.00</span>
+              </div>
+              <div class="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+                <button
+                  onclick="saveCurrentSale()"
+                  id="btn-save-sale"
+                  class="flex-1 sm:flex-none py-3 px-6 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-extrabold text-base rounded-xl shadow-md flex items-center justify-center gap-2 transition cursor-pointer">
+                  <span>✅</span> <span>GUARDAR VENTA</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. BUSCADOR MANUAL Y BOTONES DE CATEGORÍAS (SOLO SE MUESTRAN PRODUCTOS AL BUSCAR O ELEGIR CATEGORÍA) -->
+          <div class="bg-white p-4 rounded-2xl shadow-sm border border-zinc-200 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="text-sm font-extrabold text-zinc-900 uppercase tracking-wide">Búsqueda Manual por Categoría</h3>
+              <button onclick="resetPosFilter()" class="text-xs font-bold text-zinc-500 hover:text-red-700 cursor-pointer">Ocultar lista</button>
+            </div>
+
+            <!-- Buscador rápido -->
+            <div class="bg-zinc-50 p-3 rounded-xl border border-zinc-300 flex items-center gap-2.5 focus-within:border-red-600 focus-within:ring-1 focus-within:ring-red-600">
+              <span class="text-lg text-zinc-400">🔍</span>
+              <input
+                type="text"
+                id="pos-search"
+                oninput="renderPosProducts()"
+                placeholder="Escribe para buscar (ej. Pilsen, Coca 3L, Sporade, Sublime, Lay's)..."
+                class="w-full text-sm sm:text-base outline-none bg-transparent text-zinc-900 placeholder-zinc-400"
+              />
+              <button onclick="document.getElementById('pos-search').value=''; renderPosProducts();" class="text-xs font-bold text-zinc-600 hover:text-zinc-900 px-2.5 py-1.5 rounded-lg bg-zinc-200 cursor-pointer">
+                Limpiar
+              </button>
+            </div>
+
+            <!-- Botones de Categorías -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2" id="category-buttons"></div>
+
+            <!-- Cuadrícula de Productos (oculta inicialmente hasta elegir categoría o buscar) -->
+            <div id="pos-products-prompt" class="text-center py-6 bg-zinc-50 border border-dashed border-zinc-300 rounded-xl text-sm text-zinc-500">
+              👆 Toca una <strong>categoría</strong> o escribe en el <strong>buscador</strong> para ver los productos disponibles.
+            </div>
+            <div id="pos-products-grid" class="hidden grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 pt-1"></div>
+          </div>
+
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- PESTAÑA 2: HISTORIAL DEL DÍA Y EXCEL                      -->
+        <!-- ========================================================= -->
+        <section id="view-history" class="hidden space-y-5">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm">
+              <span class="text-xs font-bold uppercase text-zinc-500">Total Vendido Hoy</span>
+              <div class="text-3xl font-extrabold text-emerald-600 mt-1" id="hist-total-money">S/ 0.00</div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm">
+              <span class="text-xs font-bold uppercase text-zinc-500">Ventas Registradas</span>
+              <div class="text-3xl font-extrabold text-zinc-900 mt-1" id="hist-total-sales">0</div>
+            </div>
+            <div class="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm">
+              <span class="text-xs font-bold uppercase text-zinc-500">Unidades Movidas</span>
+              <div class="text-3xl font-extrabold text-red-700 mt-1" id="hist-total-items">0 unid.</div>
+            </div>
+          </div>
+
+          <div class="bg-zinc-900 text-white p-5 rounded-2xl shadow-md flex flex-col lg:flex-row items-center justify-between gap-4 border-l-4 border-red-600">
+            <div>
+              <h3 class="text-lg font-extrabold">Cierre y Exportación Diaria</h3>
+              <p class="text-xs sm:text-sm text-zinc-300 mt-0.5">
+                Cualquiera del equipo puede descargar el Excel diario. El <strong>Cierre del Día</strong> es exclusivo de la Administradora.
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-3 w-full lg:w-auto justify-end">
+              <button
+                onclick="exportDailyExcel()"
+                class="flex-1 lg:flex-none bg-emerald-500 hover:bg-emerald-600 text-zinc-950 font-extrabold py-3 px-5 rounded-xl shadow flex items-center justify-center gap-2 transition cursor-pointer">
+                <span>📊</span> <span>Exportar Excel Diario</span>
+              </button>
+              <button
+                id="btn-close-day"
+                onclick="closeDayAndArchive()"
+                class="flex-1 lg:flex-none bg-amber-500 hover:bg-amber-600 text-zinc-950 font-extrabold py-3 px-5 rounded-xl shadow flex items-center justify-center gap-2 transition cursor-pointer">
+                <span>🔒</span> <span>Cerrar Día (Solo Admin)</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl shadow-sm border border-zinc-200 overflow-hidden">
+            <div class="px-5 py-4 border-b border-zinc-200 flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-extrabold text-zinc-900 text-base">Actividad en Vivo de Hoy</h3>
+              <div class="flex items-center gap-2">
+                <select id="history-user-filter" onchange="renderDailyHistory()" class="border border-zinc-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-zinc-700 bg-zinc-50">
+                  <option value="ALL">Todos los usuarios</option>
+                </select>
+                <span class="text-xs text-zinc-500 font-medium" id="history-date-label">Fecha: --/--/----</span>
+              </div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-zinc-100 text-zinc-700 text-xs uppercase">
+                    <th class="py-3 px-4">Fecha y Hora</th>
+                    <th class="py-3 px-4">Registrado por</th>
+                    <th class="py-3 px-4">Productos Vendidos</th>
+                    <th class="py-3 px-4 text-right">Monto (S/)</th>
+                    <th class="py-3 px-4 text-center">Acción</th>
+                  </tr>
+                </thead>
+                <tbody id="history-table-body" class="divide-y divide-zinc-200 text-sm"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- PESTAÑA 3: RESUMEN POR PAQUETES                           -->
+        <!-- ========================================================= -->
+        <section id="view-packages" class="hidden space-y-5">
+          <div class="bg-white p-5 rounded-2xl shadow-sm border border-zinc-200 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 class="text-xl font-extrabold text-zinc-900">Resumen de Paquetes y Productos</h2>
+              <p class="text-sm text-zinc-600 mt-0.5">
+                Cantidades vendidas hoy convertidas automáticamente a <strong>paquetes completos + unidades sueltas</strong>.
+              </p>
+            </div>
+            <div class="flex items-center gap-2">
+              <select id="pkg-filter-cat" onchange="renderPackagesSummary()" class="border border-zinc-300 rounded-xl px-3 py-2 text-sm font-semibold text-zinc-700 bg-zinc-50">
+                <option value="ALL">Todas las categorías</option>
+                <option value="Bebidas alcohólicas">Bebidas alcohólicas</option>
+                <option value="Gaseosas">Gaseosas</option>
+                <option value="Bebidas rehidratantes">Bebidas rehidratantes</option>
+                <option value="Aguas">Aguas</option>
+                <option value="Energizantes y Jugos">Energizantes y Jugos</option>
+                <option value="Chocolates y Golosinas">Chocolates y Golosinas</option>
+                <option value="Galletas">Galletas</option>
+                <option value="Snacks">Snacks</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="bg-white p-4 rounded-2xl border border-zinc-200 shadow-sm">
+              <div class="text-xs font-bold uppercase text-zinc-500">Total Paquetes Completos</div>
+              <div class="text-2xl font-extrabold text-zinc-900 mt-1" id="stat-full-packages">0 paquetes</div>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-zinc-200 shadow-sm">
+              <div class="text-xs font-bold uppercase text-zinc-500">Total Unidades Sueltas</div>
+              <div class="text-2xl font-extrabold text-orange-600 mt-1" id="stat-loose-units">0 unidades</div>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-zinc-200 shadow-sm">
+              <div class="text-xs font-bold uppercase text-zinc-500">Ingreso Total Acumulado</div>
+              <div class="text-2xl font-extrabold text-emerald-600 mt-1" id="stat-pkg-revenue">S/ 0.00</div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl shadow-sm border border-zinc-200 overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-zinc-900 text-white text-xs uppercase tracking-wider">
+                    <th class="py-3.5 px-4">Categoría</th>
+                    <th class="py-3.5 px-4">Producto</th>
+                    <th class="py-3.5 px-4 text-center">Equivalencia</th>
+                    <th class="py-3.5 px-4 text-center">Total Unidades</th>
+                    <th class="py-3.5 px-4">Resultado en Paquetes</th>
+                    <th class="py-3.5 px-4 text-right">Monto Total</th>
+                  </tr>
+                </thead>
+                <tbody id="packages-table-body" class="divide-y divide-zinc-200 text-sm"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- PESTAÑA 4: PRODUCTOS (COMPARTIDO + ACTUALIZACIÓN MASIVA)  -->
+        <!-- ========================================================= -->
+        <section id="view-products" class="hidden space-y-5">
+          <div class="bg-white rounded-2xl shadow-sm border border-zinc-200 p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 pb-4">
+              <div>
+                <h2 class="text-xl font-extrabold text-zinc-900">Gestión de Productos</h2>
+                <p class="text-sm text-zinc-600">Edita precios, especificaciones de voz, íconos o carga la nueva lista de 64 productos.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button onclick="syncDefaultCatalogToCloud()" id="btn-sync-catalog" class="bg-red-700 hover:bg-red-800 text-white font-extrabold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow flex items-center gap-2 cursor-pointer">
+                  <span>🔄</span> <span>Cargar Lista Actualizada (64 Prod.)</span>
+                </button>
+                <button onclick="openProductModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm px-4 py-2.5 rounded-xl shadow flex items-center gap-2 cursor-pointer">
+                  <span>➕</span> <span>Nuevo Producto</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3">
+              <input
+                type="text"
+                id="catalog-search"
+                oninput="renderCatalogTable()"
+                placeholder="Buscar en el catálogo..."
+                class="border border-zinc-300 rounded-xl px-3.5 py-2 text-sm w-full sm:w-72 outline-none focus:border-red-600"
+              />
+              <select id="catalog-filter-cat" onchange="renderCatalogTable()" class="border border-zinc-300 rounded-xl px-3.5 py-2 text-sm font-semibold text-zinc-700 bg-zinc-50">
+                <option value="ALL">Todas las categorías</option>
+                <option value="Bebidas alcohólicas">Bebidas alcohólicas</option>
+                <option value="Gaseosas">Gaseosas</option>
+                <option value="Bebidas rehidratantes">Bebidas rehidratantes</option>
+                <option value="Aguas">Aguas</option>
+                <option value="Energizantes y Jugos">Energizantes y Jugos</option>
+                <option value="Chocolates y Golosinas">Chocolates y Golosinas</option>
+                <option value="Galletas">Galletas</option>
+                <option value="Snacks">Snacks</option>
+              </select>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-zinc-900 text-white text-xs uppercase">
+                    <th class="py-3 px-4">Ícono</th>
+                    <th class="py-3 px-4">Categoría / Presentación</th>
+                    <th class="py-3 px-4">Nombre del Producto</th>
+                    <th class="py-3 px-4">Apodos de Voz</th>
+                    <th class="py-3 px-4 text-right">Precio Unit.</th>
+                    <th class="py-3 px-4 text-center">Paq.</th>
+                    <th class="py-3 px-4 text-center">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="catalog-table-body" class="divide-y divide-zinc-200 text-sm"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- PESTAÑA 5: FLUJO DE CAJA MENSUAL + IMPORTAR EXCEL         -->
+        <!-- ========================================================= -->
+        <section id="view-cashflow" class="hidden space-y-5">
+          <div class="bg-white rounded-2xl shadow-sm border border-zinc-200 p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 pb-4">
+              <div>
+                <h2 class="text-xl font-extrabold text-zinc-900">Flujo de Caja Mensual</h2>
+                <p class="text-sm text-zinc-600">Se guarda automáticamente al cerrar el día. También puedes exportar o importar un Excel de cierre.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="text-xs font-bold text-zinc-600">Mes:</label>
+                <input type="month" id="cashflow-month-filter" onchange="renderCashflow()" class="border border-zinc-300 rounded-xl px-3 py-2 text-sm font-bold text-zinc-900 bg-zinc-50" />
+                <label class="bg-zinc-900 hover:bg-zinc-800 text-white text-xs sm:text-sm font-bold px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer">
+                  <span>📤</span> <span>Importar Excel Diario</span>
+                  <input type="file" accept=".xlsx,.xls,.csv" onchange="importClosingExcel(event)" class="hidden" />
+                </label>
+                <button onclick="exportMonthlyExcel()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold px-4 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer">
+                  <span>📥</span> <span>Exportar Excel Mensual</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div class="bg-emerald-50 border border-emerald-200 p-4 rounded-xl">
+                <span class="text-xs font-bold uppercase text-emerald-800">Total Ingresos del Mes Seleccionado</span>
+                <div class="text-3xl font-extrabold text-emerald-700 mt-1" id="monthly-total-amount">S/ 0.00</div>
+              </div>
+              <div class="bg-red-50 border border-red-200 p-4 rounded-xl">
+                <span class="text-xs font-bold uppercase text-red-900">Días Cerrados en el Mes</span>
+                <div class="text-3xl font-extrabold text-red-700 mt-1" id="monthly-days-count">0 días</div>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-zinc-100 text-zinc-700 text-xs uppercase">
+                    <th class="py-3 px-4">Fecha de Cierre</th>
+                    <th class="py-3 px-4">Registrado por</th>
+                    <th class="py-3 px-4 text-center">N° Ventas</th>
+                    <th class="py-3 px-4">Resumen Destacado</th>
+                    <th class="py-3 px-4 text-right">Ingreso del Día (S/)</th>
+                    <th class="py-3 px-4 text-center">Borrar</th>
+                  </tr>
+                </thead>
+                <tbody id="cashflow-table-body" class="divide-y divide-zinc-200 text-sm"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- PESTAÑA 6: NOTAS Y FIADOS (COMENTARIOS DESTACADOS)        -->
+        <!-- ========================================================= -->
+        <section id="view-notes" class="hidden space-y-5">
+          <div class="bg-white rounded-2xl shadow-sm border border-zinc-200 p-5 space-y-4">
+            <div class="border-b border-zinc-100 pb-3">
+              <h2 class="text-xl font-extrabold text-zinc-900">Notas, Fiados y Deudas Pendientes</h2>
+              <p class="text-sm text-zinc-600 mt-0.5">
+                Deja un comentario para recordar cobros pendientes. Ej: <em>"Jesús pidió 5 cervezas Pilsen botella a S/ 8.50 (S/ 42.50), paga mañana."</em>
+              </p>
+            </div>
+
+            <!-- Formulario para nueva nota/deuda -->
+            <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 space-y-3">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="sm:col-span-2">
+                  <label class="block text-xs font-bold text-zinc-700 uppercase mb-1">Cliente / Título (opcional)</label>
+                  <input type="text" id="note-client" placeholder="Ej. Jesús - Cancha 1" class="w-full bg-white border border-zinc-300 rounded-xl px-3 py-2 text-sm outline-none focus:border-red-600" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-zinc-700 uppercase mb-1">Monto Deuda S/ (opcional)</label>
+                  <input type="number" step="0.10" min="0" id="note-amount" placeholder="42.50" class="w-full bg-white border border-zinc-300 rounded-xl px-3 py-2 text-sm font-bold outline-none focus:border-red-600" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-zinc-700 uppercase mb-1">Detalle / Comentario</label>
+                <textarea id="note-text" rows="2" placeholder="Ej. 5 cervezas Pilsen botella de vidrio a S/ 8.50, dejó debiendo y pagará mañana..." class="w-full bg-white border border-zinc-300 rounded-xl px-3 py-2 text-sm outline-none focus:border-red-600"></textarea>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label class="flex items-center gap-2 text-xs font-bold text-amber-900 cursor-pointer">
+                  <input type="checkbox" id="note-highlighted" checked class="w-4 h-4 accent-red-600" />
+                  <span>⭐ Destacar como deuda / pendiente de cobro</span>
+                </label>
+                <button onclick="saveNote()" class="bg-red-700 hover:bg-red-800 text-white font-extrabold text-sm px-5 py-2.5 rounded-xl shadow cursor-pointer transition">
+                  Guardar Nota
+                </button>
+              </div>
+            </div>
+
+            <!-- Filtro de notas -->
+            <div class="flex items-center gap-2">
+              <button onclick="setNotesFilter('ALL')" id="notes-filter-all" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-900 text-white cursor-pointer">Todas</button>
+              <button onclick="setNotesFilter('PENDING')" id="notes-filter-pending" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-100 text-zinc-700 hover:bg-zinc-200 cursor-pointer">⭐ Solo Pendientes</button>
+              <button onclick="setNotesFilter('PAID')" id="notes-filter-paid" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-100 text-zinc-700 hover:bg-zinc-200 cursor-pointer">✅ Pagadas / Resueltas</button>
+            </div>
+
+            <!-- Lista de Notas -->
+            <div id="notes-list" class="space-y-3">
+              <div class="text-center py-6 text-zinc-400 text-sm">Cargando notas...</div>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL PARA AGREGAR / EDITAR PRODUCTO -->
+  <div id="product-modal" class="fixed inset-0 bg-black/60 z-50 hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 my-8 border-t-4 border-red-600">
+      <div class="flex items-center justify-between border-b pb-3">
+        <h3 id="modal-title" class="text-lg font-extrabold text-zinc-900">Nuevo Producto</h3>
+        <button onclick="closeProductModal()" class="text-zinc-400 hover:text-zinc-700 text-2xl font-bold leading-none cursor-pointer">&times;</button>
+      </div>
+      <input type="hidden" id="edit-prod-id" />
+      <input type="hidden" id="edit-prod-image-data" />
+
+      <div class="space-y-3">
+        <div class="grid grid-cols-3 gap-3">
+          <div class="col-span-2">
+            <label class="block text-xs font-bold text-zinc-700 uppercase mb-1">Categoría</label>
+            <select id="edit-prod-cat" class="w-full border border-zinc-300 rounded-xl px-3 py-2 text-sm font-semibold">
+              <option value="Bebidas alcohólicas">Bebidas alcohólicas</option>
+              <option value="Gaseosas">Gaseosas</option>
+              <option value="Bebidas rehidratantes">Bebidas rehidratantes</option>
+              <option value="Aguas">Aguas</option>
+              <option value="Energizantes y Jugos">Energizantes y Jugos</option>
+              <option value="Chocolates y Golosinas">Chocolates y Golosinas</option>
+              <option value="Galletas">Galletas</option>
+              <option value="Snacks">Snacks</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-zinc-700 uppercase mb-1">Ícono</label>
+            <input type="text" id="edit-prod-icon" placeholder="🍺" class="w-full border border-zinc-300 rounded-xl px-3 py-2 text-sm text-center text-lg" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-zinc-700 uppercase mb-1">Presentación / Tamaño</label>
+          <input type="text" id="edit-prod-subcat" placeholder="Ej. Botella 600 ml, Lata, Personal" class="w-full border border-zinc-300 rounded-xl px-3 py-2 text-sm" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-zinc-700 uppercase mb-1">Nombre del Producto</label>
+          <input type="text" id="edit-prod-name" placeholder="Ej. Cerveza Pilsen Callao botella" class="w-full border border-zinc-300 rounded-xl px-3 py-2 text-sm" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-zinc-700 uppercase mb-1">Especificaciones / Apodos para Voz (por coma)</label>
+          <input type="text" id="edit-prod-aliases" placeholder="Ej. pilsen, pilsen botella, pilsen vidrio" class="w-full border border-zinc-300 rounded-xl px-3 py-2 text-sm bg-red-50/40" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-zinc-700 uppercase mb-1">Precio Unitario (S/)</label>
+            <input type="number" step="0.05" min="0" id="edit-prod-price" placeholder="8.50" class="w-full border border-zinc-300 rounded-xl px-3 py-2 text-sm font-bold" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-zinc-700 uppercase mb-1">Unid. por Paquete</label>
+            <input type="number" min="1" id="edit-prod-pack" placeholder="12" class="w-full border border-zinc-300 rounded-xl px-3 py-2 text-sm font-bold" />
+          </div>
+        </div>
+
+        <div class="border-t border-zinc-100 pt-2">
+          <label class="block text-xs font-bold text-zinc-700 uppercase mb-1">Imagen Opcional (PNG)</label>
+          <div class="flex items-center gap-3">
+            <div id="image-preview-box" class="w-14 h-14 rounded-xl border-2 border-dashed border-zinc-300 bg-zinc-50 flex items-center justify-center overflow-hidden shrink-0">
+              <span class="text-[10px] text-zinc-400 text-center">Sin PNG</span>
+            </div>
+            <div class="flex-1 space-y-1">
+              <input type="file" id="edit-prod-image-file" accept="image/png" onchange="handlePngUpload(event)" class="block w-full text-xs text-zinc-600 cursor-pointer" />
+              <button type="button" onclick="clearProductImage()" class="text-[11px] font-bold text-red-600 hover:underline cursor-pointer">Quitar imagen</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-3 border-t">
+        <button onclick="closeProductModal()" class="px-4 py-2 rounded-xl text-sm font-bold text-zinc-600 hover:bg-zinc-100 cursor-pointer">Cancelar</button>
+        <button onclick="saveProductForm()" class="px-5 py-2 rounded-xl text-sm font-bold bg-red-700 text-white hover:bg-red-800 cursor-pointer">Guardar Producto</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST DE NOTIFICACIÓN -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2"></div>
+
+  <!-- FIREBASE SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+
+  <script>
+    // =====================================================================
+    // 0. CONFIGURACIÓN DE FIREBASE Y ADMINISTRADORA
+    // =====================================================================
+    const ADMIN_EMAIL = 'jenniferlopezmishti@gmail.com';
+    const MAX_USERS = 4;
+
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyAzfIHcowoDOALRSVTh_hO3YJCrc7hmEdE",
+      authDomain: "tienda-gol-lopez.firebaseapp.com",
+      projectId: "tienda-gol-lopez",
+      storageBucket: "tienda-gol-lopez.firebasestorage.app",
+      messagingSenderId: "1022672540878",
+      appId: "1:1022672540878:web:f164d58b567799eba56c9f"
+    };
+
+    firebase.initializeApp(FIREBASE_CONFIG);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+
+    let currentUser = null;
+    let isAdmin = false;
+    let teamUsers = [];
+    let unsubSales = null;
+    let unsubClosings = null;
+    let unsubProducts = null;
+    let unsubUsers = null;
+    let unsubNotes = null;
+
+    // =====================================================================
+    // 1. NUEVA LISTA DE 64 PRODUCTOS (EXCEL TIENDA GOL LOPEZ)
+    // =====================================================================
+    const DEFAULT_PRODUCTS = [
+      {
+            "id": "PRD-001",
+            "category": "Bebidas alcohólicas",
+            "subcat": "Botella",
+            "name": "Cerveza Pilsen Callao botella",
+            "brand": "Pilsen Callao",
+            "aliases": "pilsen, pilsen botella, pilsen de vidrio, cerveza pilsen, pilsen callao, chela pilsen",
+            "price": 8.5,
+            "unitsPerPack": 12,
+            "icon": "🍺"
+      },
+      {
+            "id": "PRD-002",
+            "category": "Bebidas alcohólicas",
+            "subcat": "Lata",
+            "name": "Cerveza Cusqueña Trigo lata",
+            "brand": "Cusqueña",
+            "aliases": "cusqueña trigo, cusquena trigo, cusqueña lata, cerveza cusqueña, trigo lata",
+            "price": 7.0,
+            "unitsPerPack": 12,
+            "icon": "🍺"
+      },
+      {
+            "id": "PRD-003",
+            "category": "Bebidas alcohólicas",
+            "subcat": "Lata",
+            "name": "Cerveza 3 Cruces lata",
+            "brand": "3 Cruces",
+            "aliases": "3 cruces, tres cruces, cerveza tres cruces, tres cruces lata, 3 cruces lata",
+            "price": 5.0,
+            "unitsPerPack": 12,
+            "icon": "🍺"
+      },
+      {
+            "id": "PRD-004",
+            "category": "Bebidas alcohólicas",
+            "subcat": "Sabor Maracuyá",
+            "name": "Bebida alcohólica preparada Mike's sabor Maracuyá",
+            "brand": "Mike's",
+            "aliases": "mikes maracuya, mike maracuya, maiks maracuya, mikes amarillo",
+            "price": 7.5,
+            "unitsPerPack": 12,
+            "icon": "🍹"
+      },
+      {
+            "id": "PRD-005",
+            "category": "Bebidas alcohólicas",
+            "subcat": "Sabor Limón",
+            "name": "Bebida alcohólica preparada Mike's sabor Limón",
+            "brand": "Mike's",
+            "aliases": "mikes limon, mike limon, maiks limon, mikes verde",
+            "price": 7.5,
+            "unitsPerPack": 12,
+            "icon": "🍹"
+      },
+      {
+            "id": "PRD-006",
+            "category": "Bebidas alcohólicas",
+            "subcat": "Sabor Blueberry",
+            "name": "Bebida alcohólica preparada Mike's sabor Blueberry",
+            "brand": "Mike's",
+            "aliases": "mikes blueberry, mike blueberry, maiks blueberry, mikes arandano, mikes azul",
+            "price": 7.5,
+            "unitsPerPack": 12,
+            "icon": "🍹"
+      },
+      {
+            "id": "PRD-007",
+            "category": "Bebidas alcohólicas",
+            "subcat": "Sabor Strawberry",
+            "name": "Bebida alcohólica preparada Mike's sabor Strawberry",
+            "brand": "Mike's",
+            "aliases": "mikes strawberry, mike strawberry, maiks strawberry, mikes fresa, mikes rojo",
+            "price": 7.5,
+            "unitsPerPack": 12,
+            "icon": "🍹"
+      },
+      {
+            "id": "PRD-008",
+            "category": "Bebidas alcohólicas",
+            "subcat": "Sabor mora",
+            "name": "Bebida alcohólica Four Loko sabor mora",
+            "brand": "Four Loko",
+            "aliases": "four loko, four loko mora, fourloko, for loko, 4 loko",
+            "price": 14.0,
+            "unitsPerPack": 12,
+            "icon": "🍹"
+      },
+      {
+            "id": "PRD-009",
+            "category": "Gaseosas",
+            "subcat": "Botella 3 L",
+            "name": "Gaseosa Coca-Cola Sabor Original botella 3 L",
+            "brand": "Coca-Cola",
+            "aliases": "coca 3 litros, coca cola 3 litros, coca de tres litros, coca grande 3l, coca 3l",
+            "price": 15.0,
+            "unitsPerPack": 12,
+            "icon": "🥤"
+      },
+      {
+            "id": "PRD-010",
+            "category": "Gaseosas",
+            "subcat": "Botella 1.5 L",
+            "name": "Gaseosa Coca-Cola Sabor Original botella 1.5 L",
+            "brand": "Coca-Cola",
+            "aliases": "coca 1.5, coca litro y medio, coca cola litro y medio, coca 1.5 litros",
+            "price": 8.0,
+            "unitsPerPack": 12,
+            "icon": "🥤"
+      },
+      {
+            "id": "PRD-011",
+            "category": "Gaseosas",
+            "subcat": "Botella 1 L",
+            "name": "Gaseosa Coca-Cola botella 1 L",
+            "brand": "Coca-Cola",
+            "aliases": "coca 1 litro, coca de litro, coca cola de litro, coca 1l",
+            "price": 6.0,
+            "unitsPerPack": 12,
+            "icon": "🥤"
+      },
+      {
+            "id": "PRD-012",
+            "category": "Gaseosas",
+            "subcat": "Botella 600 ml",
+            "name": "Gaseosa Coca-Cola personal 600 ml",
+            "brand": "Coca-Cola",
+            "aliases": "coca personal, coca cola personal, coca 600, coca pequeña",
+            "price": 4.0,
+            "unitsPerPack": 12,
+            "icon": "🥤"
+      },
+      {
+            "id": "PRD-013",
+            "category": "Gaseosas",
+            "subcat": "Botella 600 ml",
+            "name": "Gaseosa Inca Kola personal 600 ml",
+            "brand": "Inca Kola",
+            "aliases": "inca personal, inka personal, inca kola personal, inca 600, inka cola 600",
+            "price": 4.0,
+            "unitsPerPack": 12,
+            "icon": "🥤"
+      },
+      {
+            "id": "PRD-014",
+            "category": "Bebidas rehidratantes",
+            "subcat": "Botella 1.5 L",
+            "name": "Bebida rehidratante Sporade Tropical botella 1.5 L",
+            "brand": "Sporade",
+            "aliases": "sporade litro y medio, sporade 1.5, esporade litro y medio, espora 1.5, tropical grande",
+            "price": 6.0,
+            "unitsPerPack": 12,
+            "icon": "⚡"
+      },
+      {
+            "id": "PRD-015",
+            "category": "Bebidas rehidratantes",
+            "subcat": "Sabor Tropical",
+            "name": "Bebida rehidratante Sporade personal sabor Tropical",
+            "brand": "Sporade",
+            "aliases": "sporade tropical, esporade tropical, espora tropical, bebida tropical, sporade rojo, sporade personal",
+            "price": 3.0,
+            "unitsPerPack": 12,
+            "icon": "⚡"
+      },
+      {
+            "id": "PRD-016",
+            "category": "Bebidas rehidratantes",
+            "subcat": "Sabor Mandarina",
+            "name": "Bebida rehidratante Sporade personal sabor Mandarina",
+            "brand": "Sporade",
+            "aliases": "sporade mandarina, esporade mandarina, espora mandarina, bebida mandarina",
+            "price": 3.0,
+            "unitsPerPack": 12,
+            "icon": "⚡"
+      },
+      {
+            "id": "PRD-017",
+            "category": "Bebidas rehidratantes",
+            "subcat": "Sabor Cool Blue",
+            "name": "Bebida rehidratante Gatorade personal sabor Cool Blue",
+            "brand": "Gatorade",
+            "aliases": "gatorade azul, gatorade cool blue, geitorade azul, gatoreid azul, rehidratante azul",
+            "price": 3.0,
+            "unitsPerPack": 12,
+            "icon": "⚡"
+      },
+      {
+            "id": "PRD-018",
+            "category": "Bebidas rehidratantes",
+            "subcat": "Sabor Mandarina",
+            "name": "Bebida rehidratante Gatorade personal sabor Mandarina",
+            "brand": "Gatorade",
+            "aliases": "gatorade mandarina, geitorade mandarina, gatoreid mandarina, gatorade naranja",
+            "price": 3.0,
+            "unitsPerPack": 12,
+            "icon": "⚡"
+      },
+      {
+            "id": "PRD-019",
+            "category": "Aguas",
+            "subcat": "Botella 2.5 L",
+            "name": "Agua de mesa Cielo botella 2.5 L",
+            "brand": "Cielo",
+            "aliases": "cielo 2.5, agua cielo grande, cielo dos litros y medio, agua cielo 2.5 litros",
+            "price": 4.5,
+            "unitsPerPack": 12,
+            "icon": "💧"
+      },
+      {
+            "id": "PRD-020",
+            "category": "Aguas",
+            "subcat": "Tapa tipo chupón",
+            "name": "Agua de mesa Cielo botella con tapa chupón",
+            "brand": "Cielo",
+            "aliases": "cielo chupon, agua cielo chupon, cielo tapa chupon, agua deportiva cielo",
+            "price": 3.0,
+            "unitsPerPack": 12,
+            "icon": "💧"
+      },
+      {
+            "id": "PRD-021",
+            "category": "Aguas",
+            "subcat": "Presentación personal",
+            "name": "Agua de mesa Cielo personal",
+            "brand": "Cielo",
+            "aliases": "cielo personal, agua cielo personal, agua cielo, cielo chica",
+            "price": 1.5,
+            "unitsPerPack": 12,
+            "icon": "💧"
+      },
+      {
+            "id": "PRD-022",
+            "category": "Aguas",
+            "subcat": "Sabor y volumen por confirmar",
+            "name": "Agua saborizada Cielo",
+            "brand": "Cielo",
+            "aliases": "agua saborizada cielo, cielo saborizada, agua con sabor cielo",
+            "price": 2.0,
+            "unitsPerPack": 12,
+            "icon": "💧"
+      },
+      {
+            "id": "PRD-023",
+            "category": "Aguas",
+            "subcat": "Presentación personal",
+            "name": "Agua de mesa Loa personal",
+            "brand": "Loa",
+            "aliases": "loa, agua loa, agua loa personal, loa personal",
+            "price": 1.5,
+            "unitsPerPack": 12,
+            "icon": "💧"
+      },
+      {
+            "id": "PRD-024",
+            "category": "Gaseosas",
+            "subcat": "Sabor y volumen por confirmar",
+            "name": "Gaseosa KR sabores variados",
+            "brand": "KR",
+            "aliases": "kr, gaseosa kr, kola real, ca erre",
+            "price": 1.5,
+            "unitsPerPack": 12,
+            "icon": "🥤"
+      },
+      {
+            "id": "PRD-025",
+            "category": "Gaseosas",
+            "subcat": "Botella 450 ml",
+            "name": "Gaseosa Guaraná botella 450 ml",
+            "brand": "Guaraná",
+            "aliases": "guarana, gaseosa guarana, guarana 450, guarana personal",
+            "price": 2.0,
+            "unitsPerPack": 12,
+            "icon": "🥤"
+      },
+      {
+            "id": "PRD-026",
+            "category": "Gaseosas",
+            "subcat": "Presentación y volumen por confirmar",
+            "name": "Gaseosa Sprite",
+            "brand": "Sprite",
+            "aliases": "sprite, esprait, gaseosa de limon, esprite",
+            "price": 2.5,
+            "unitsPerPack": 12,
+            "icon": "🥤"
+      },
+      {
+            "id": "PRD-027",
+            "category": "Gaseosas",
+            "subcat": "Sabor, presentación y volumen por confirmar",
+            "name": "Gaseosa Fanta",
+            "brand": "Fanta",
+            "aliases": "fanta, gaseosa fanta, fanta naranja",
+            "price": 2.5,
+            "unitsPerPack": 12,
+            "icon": "🥤"
+      },
+      {
+            "id": "PRD-028",
+            "category": "Gaseosas",
+            "subcat": "Presentación Jumbo",
+            "name": "Gaseosa Pepsi Jumbo",
+            "brand": "Pepsi",
+            "aliases": "pepsi jumbo, pepsi, pecsi, pepsi grande",
+            "price": 3.0,
+            "unitsPerPack": 12,
+            "icon": "🥤"
+      },
+      {
+            "id": "PRD-029",
+            "category": "Energizantes y Jugos",
+            "subcat": "Presentación y sabor por confirmar",
+            "name": "Refresco Dilyte",
+            "brand": "Dilyte",
+            "aliases": "dilyte, dilite, refresco dilyte, dailait, sobre dilyte",
+            "price": 4.0,
+            "unitsPerPack": 12,
+            "icon": "🧃"
+      },
+      {
+            "id": "PRD-030",
+            "category": "Energizantes y Jugos",
+            "subcat": "Presentación y volumen por confirmar",
+            "name": "Bebida energizante Volt",
+            "brand": "Volt",
+            "aliases": "volt, energizante volt, bebida volt, bol, bolt",
+            "price": 3.0,
+            "unitsPerPack": 12,
+            "icon": "🔋"
+      },
+      {
+            "id": "PRD-031",
+            "category": "Energizantes y Jugos",
+            "subcat": "Sabor, presentación y volumen por confirmar",
+            "name": "Bebida de fruta Valle Fresh",
+            "brand": "Valle Fresh",
+            "aliases": "valle fresh, jugo valle fresh, fres, valle",
+            "price": 2.0,
+            "unitsPerPack": 12,
+            "icon": "🍊"
+      },
+      {
+            "id": "PRD-032",
+            "category": "Chocolates y Golosinas",
+            "subcat": "Presentación y gramaje por confirmar",
+            "name": "Chocolate Sublime",
+            "brand": "Sublime",
+            "aliases": "sublime, chocolate sublime",
+            "price": 2.5,
+            "unitsPerPack": 12,
+            "icon": "🍫"
+      },
+      {
+            "id": "PRD-033",
+            "category": "Chocolates y Golosinas",
+            "subcat": "Presentación y gramaje por confirmar",
+            "name": "Chocolate Princesa",
+            "brand": "Princesa",
+            "aliases": "princesa, chocolate princesa",
+            "price": 2.5,
+            "unitsPerPack": 12,
+            "icon": "🍫"
+      },
+      {
+            "id": "PRD-034",
+            "category": "Chocolates y Golosinas",
+            "subcat": "Presentación y gramaje por confirmar",
+            "name": "Chocolate Triángulo",
+            "brand": "Triángulo",
+            "aliases": "triangulo, chocolate triangulo, donofrio triangulo",
+            "price": 2.5,
+            "unitsPerPack": 12,
+            "icon": "🍫"
+      },
+      {
+            "id": "PRD-035",
+            "category": "Chocolates y Golosinas",
+            "subcat": "Unidad",
+            "name": "Chocolate Bon o Bon",
+            "brand": "Bon o Bon",
+            "aliases": "bon o bon, bonobon, bombom",
+            "price": 1.0,
+            "unitsPerPack": 12,
+            "icon": "🍫"
+      },
+      {
+            "id": "PRD-036",
+            "category": "Chocolates y Golosinas",
+            "subcat": "Unidad",
+            "name": "Chocolate Tuyo",
+            "brand": "Tuyo",
+            "aliases": "tuyo, chocolate tuyo",
+            "price": 1.0,
+            "unitsPerPack": 12,
+            "icon": "🍫"
+      },
+      {
+            "id": "PRD-037",
+            "category": "Chocolates y Golosinas",
+            "subcat": "Unidad",
+            "name": "Chocolate Cañonazo",
+            "brand": "Cañonazo",
+            "aliases": "cañonazo, canonazo, chocolate cañonazo",
+            "price": 0.8,
+            "unitsPerPack": 12,
+            "icon": "🍫"
+      },
+      {
+            "id": "PRD-038",
+            "category": "Chocolates y Golosinas",
+            "subcat": "Unidad",
+            "name": "Chicle Trident",
+            "brand": "Trident",
+            "aliases": "trident, chicle trident, chicle",
+            "price": 2.0,
+            "unitsPerPack": 12,
+            "icon": "🍬"
+      },
+      {
+            "id": "PRD-039",
+            "category": "Chocolates y Golosinas",
+            "subcat": "Venta: 2 unidades por S/ 0.50",
+            "name": "Caramelo Boggi",
+            "brand": "Boggi",
+            "aliases": "boggi, bogi, caramelo boggi, caramelo",
+            "price": 0.25,
+            "unitsPerPack": 12,
+            "icon": "🍬"
+      },
+      {
+            "id": "PRD-040",
+            "category": "Chocolates y Golosinas",
+            "subcat": "Unidad",
+            "name": "Chupetín",
+            "brand": "Por confirmar",
+            "aliases": "chupetin, chupete, paleta",
+            "price": 0.8,
+            "unitsPerPack": 12,
+            "icon": "🍭"
+      },
+      {
+            "id": "PRD-041",
+            "category": "Galletas",
+            "subcat": "Paquete",
+            "name": "Galletas Glacitas",
+            "brand": "Glacitas",
+            "aliases": "glacitas, galleta glacitas, glacita",
+            "price": 1.5,
+            "unitsPerPack": 12,
+            "icon": "🍪"
+      },
+      {
+            "id": "PRD-042",
+            "category": "Galletas",
+            "subcat": "Paquete",
+            "name": "Galletas Morochas",
+            "brand": "Morochas",
+            "aliases": "morochas, galleta morochas, morocha",
+            "price": 1.5,
+            "unitsPerPack": 12,
+            "icon": "🍪"
+      },
+      {
+            "id": "PRD-043",
+            "category": "Galletas",
+            "subcat": "Paquete",
+            "name": "Galletas Pícaras",
+            "brand": "Pícaras",
+            "aliases": "picaras, galleta picaras, picara",
+            "price": 1.5,
+            "unitsPerPack": 12,
+            "icon": "🍪"
+      },
+      {
+            "id": "PRD-044",
+            "category": "Galletas",
+            "subcat": "Presentación y gramaje por confirmar",
+            "name": "Galleta / snack Block Out",
+            "brand": "Block Out",
+            "aliases": "block out, bloc aut, galleta block out, block",
+            "price": 1.5,
+            "unitsPerPack": 12,
+            "icon": "🍪"
+      },
+      {
+            "id": "PRD-045",
+            "category": "Galletas",
+            "subcat": "Paquete",
+            "name": "Galletas Casino",
+            "brand": "Casino",
+            "aliases": "casino, galleta casino",
+            "price": 1.5,
+            "unitsPerPack": 12,
+            "icon": "🍪"
+      },
+      {
+            "id": "PRD-046",
+            "category": "Galletas",
+            "subcat": "Sabor queso",
+            "name": "Galletas Ritz sabor queso",
+            "brand": "Ritz",
+            "aliases": "ritz queso, galleta ritz queso, rits queso",
+            "price": 2.0,
+            "unitsPerPack": 12,
+            "icon": "🍪"
+      },
+      {
+            "id": "PRD-047",
+            "category": "Galletas",
+            "subcat": "Presentación grande",
+            "name": "Galletas Ritz grandes",
+            "brand": "Ritz",
+            "aliases": "ritz grande, galleta ritz grande, rits grande",
+            "price": 2.5,
+            "unitsPerPack": 12,
+            "icon": "🍪"
+      },
+      {
+            "id": "PRD-048",
+            "category": "Galletas",
+            "subcat": "Presentación grande",
+            "name": "Galletas Soda grandes",
+            "brand": "Soda",
+            "aliases": "soda grande, galleta soda grande",
+            "price": 1.5,
+            "unitsPerPack": 12,
+            "icon": "🍪"
+      },
+      {
+            "id": "PRD-049",
+            "category": "Galletas",
+            "subcat": "Paquete",
+            "name": "Galletas Ritz",
+            "brand": "Ritz",
+            "aliases": "ritz, galleta ritz, rits",
+            "price": 1.2,
+            "unitsPerPack": 12,
+            "icon": "🍪"
+      },
+      {
+            "id": "PRD-050",
+            "category": "Galletas",
+            "subcat": "Sabor/marca y gramaje por confirmar",
+            "name": "Galletas Soda variadas",
+            "brand": "Por confirmar",
+            "aliases": "soda, galleta soda, soda variada, galleta salada",
+            "price": 1.2,
+            "unitsPerPack": 12,
+            "icon": "🍪"
+      },
+      {
+            "id": "PRD-051",
+            "category": "Galletas",
+            "subcat": "Marca y gramaje por confirmar",
+            "name": "Galletas Vainilla",
+            "brand": "Por confirmar",
+            "aliases": "vainilla, galleta vainilla",
+            "price": 1.2,
+            "unitsPerPack": 12,
+            "icon": "🍪"
+      },
+      {
+            "id": "PRD-052",
+            "category": "Galletas",
+            "subcat": "Paquete",
+            "name": "Galletas Margarita",
+            "brand": "Margarita",
+            "aliases": "margarita, galleta margarita",
+            "price": 1.2,
+            "unitsPerPack": 12,
+            "icon": "🍪"
+      },
+      {
+            "id": "PRD-053",
+            "category": "Galletas",
+            "subcat": "Paquete",
+            "name": "Galletas Chomp",
+            "brand": "Chomp",
+            "aliases": "chomp, galleta chomp, chonp",
+            "price": 1.2,
+            "unitsPerPack": 12,
+            "icon": "🍪"
+      },
+      {
+            "id": "PRD-054",
+            "category": "Galletas",
+            "subcat": "Paquete",
+            "name": "Galletas Tentación",
+            "brand": "Tentación",
+            "aliases": "tentacion, galleta tentacion",
+            "price": 1.2,
+            "unitsPerPack": 12,
+            "icon": "🍪"
+      },
+      {
+            "id": "PRD-055",
+            "category": "Chocolates y Golosinas",
+            "subcat": "Unidad",
+            "name": "Chocman",
+            "brand": "Chocman",
+            "aliases": "chocman, choc man, chockman",
+            "price": 1.2,
+            "unitsPerPack": 12,
+            "icon": "🍫"
+      },
+      {
+            "id": "PRD-056",
+            "category": "Galletas",
+            "subcat": "Paquete",
+            "name": "Galletas Animalitos",
+            "brand": "Animalitos",
+            "aliases": "animalitos, galleta animalitos",
+            "price": 1.0,
+            "unitsPerPack": 12,
+            "icon": "🍪"
+      },
+      {
+            "id": "PRD-057",
+            "category": "Energizantes y Jugos",
+            "subcat": "Sabor, presentación y volumen por confirmar",
+            "name": "Jugo Frugos",
+            "brand": "Frugos",
+            "aliases": "frugos, jugo frugos, frugo",
+            "price": 2.0,
+            "unitsPerPack": 12,
+            "icon": "🍊"
+      },
+      {
+            "id": "PRD-058",
+            "category": "Snacks",
+            "subcat": "Paquete",
+            "name": "Snack Piqueos",
+            "brand": "Piqueos",
+            "aliases": "piqueos, piqueo, piqueos snax",
+            "price": 2.5,
+            "unitsPerPack": 12,
+            "icon": "🍿"
+      },
+      {
+            "id": "PRD-059",
+            "category": "Snacks",
+            "subcat": "Paquete",
+            "name": "Papas fritas Lay's",
+            "brand": "Lay's",
+            "aliases": "lays, papas lays, papas fritas, leis, lais, papitas",
+            "price": 2.0,
+            "unitsPerPack": 12,
+            "icon": "🥔"
+      },
+      {
+            "id": "PRD-060",
+            "category": "Snacks",
+            "subcat": "Paquete",
+            "name": "Snack Doritos",
+            "brand": "Doritos",
+            "aliases": "doritos, dorito, snack doritos",
+            "price": 2.0,
+            "unitsPerPack": 12,
+            "icon": "🍿"
+      },
+      {
+            "id": "PRD-061",
+            "category": "Snacks",
+            "subcat": "Paquete",
+            "name": "Snack Cuates",
+            "brand": "Cuates",
+            "aliases": "cuates, cuate, snack cuates",
+            "price": 1.0,
+            "unitsPerPack": 12,
+            "icon": "🍿"
+      },
+      {
+            "id": "PRD-062",
+            "category": "Snacks",
+            "subcat": "Paquete",
+            "name": "Snack Cheetos",
+            "brand": "Cheetos",
+            "aliases": "cheetos, chetos, chitos, snack cheetos",
+            "price": 1.5,
+            "unitsPerPack": 12,
+            "icon": "🍿"
+      },
+      {
+            "id": "PRD-063",
+            "category": "Snacks",
+            "subcat": "Paquete",
+            "name": "Snack Chistriz",
+            "brand": "Chistriz",
+            "aliases": "chistriz, chistris, chisitos, chizitos, chisito",
+            "price": 1.5,
+            "unitsPerPack": 12,
+            "icon": "🍿"
+      },
+      {
+            "id": "PRD-064",
+            "category": "Snacks",
+            "subcat": "Paquete",
+            "name": "Papas onduladas",
+            "brand": "Por confirmar",
+            "aliases": "papas onduladas, onduladas, papa ondulada",
+            "price": 2.0,
+            "unitsPerPack": 12,
+            "icon": "🥔"
+      }
+];
+
+    const CATEGORIES = [
+      { id: 'Bebidas alcohólicas', label: 'Alcohólicas', icon: '🍺' },
+      { id: 'Gaseosas', label: 'Gaseosas', icon: '🥤' },
+      { id: 'Bebidas rehidratantes', label: 'Rehidratantes', icon: '⚡' },
+      { id: 'Aguas', label: 'Aguas', icon: '💧' },
+      { id: 'Energizantes y Jugos', label: 'Energiz./Jugos', icon: '🔋' },
+      { id: 'Chocolates y Golosinas', label: 'Golosinas', icon: '🍫' },
+      { id: 'Galletas', label: 'Galletas', icon: '🍪' },
+      { id: 'Snacks', label: 'Snacks', icon: '🍿' }
+    ];
+
+    let products = [...DEFAULT_PRODUCTS];
+    let dailySales = [];
+    let monthlyClosings = [];
+    let notesList = [];
+
+    let currentCategory = null; // null = oculto hasta que el usuario elija categoría o busque
+    let notesFilter = 'ALL';
+    let cart = {};
+
+    // ==========================================
+    // 1A. AUTENTICACIÓN GOOGLE + LÍMITE 4 USUARIOS
+    // ==========================================
+    async function loginWithGoogle() {
+      const statusEl = document.getElementById('auth-status-msg');
+      statusEl.classList.add('hidden');
+      const provider = new firebase.auth.GoogleAuthProvider();
+      try {
+        await auth.signInWithPopup(provider);
+      } catch (err) {
+        statusEl.textContent = 'No se pudo iniciar sesión: ' + (err.message || err.code);
+        statusEl.classList.remove('hidden');
+      }
+    }
+
+    async function logoutUser() {
+      if (unsubSales) unsubSales();
+      if (unsubClosings) unsubClosings();
+      if (unsubProducts) unsubProducts();
+      if (unsubUsers) unsubUsers();
+      if (unsubNotes) unsubNotes();
+      await auth.signOut();
+    }
+
+    function showAuthErrorAndSignOut(msg) {
+      const statusEl = document.getElementById('auth-status-msg');
+      statusEl.textContent = msg;
+      statusEl.classList.remove('hidden');
+      document.getElementById('auth-screen').classList.remove('hidden');
+      document.getElementById('app-shell').classList.add('hidden');
+      auth.signOut();
+    }
+
+    async function handleSignedInUser(user) {
+      const userRef = db.collection('users').doc(user.uid);
+      const userSnap = await userRef.get();
+      const emailLower = (user.email || '').toLowerCase();
+      const userIsAdmin = emailLower === ADMIN_EMAIL.toLowerCase();
+
+      if (!userSnap.exists) {
+        const allUsersSnap = await db.collection('users').get();
+        if (allUsersSnap.size >= MAX_USERS && !userIsAdmin) {
+          showAuthErrorAndSignOut(`Límite alcanzado: solo se permiten ${MAX_USERS} cuentas autorizadas en Tienda Gol Lopez.`);
+          return;
+        }
+        await userRef.set({
+          uid: user.uid,
+          email: user.email,
+          displayName: user.displayName || user.email.split('@')[0],
+          photoURL: user.photoURL || '',
+          role: userIsAdmin ? 'admin' : 'cajero',
+          createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+          lastLogin: firebase.firestore.FieldValue.serverTimestamp()
+        });
+      } else {
+        await userRef.update({
+          displayName: user.displayName || user.email.split('@')[0],
+          photoURL: user.photoURL || '',
+          role: userIsAdmin ? 'admin' : 'cajero',
+          lastLogin: firebase.firestore.FieldValue.serverTimestamp()
+        });
+      }
+
+      currentUser = {
+        uid: user.uid,
+        email: user.email,
+        displayName: user.displayName || user.email.split('@')[0],
+        photoURL: user.photoURL || ''
+      };
+      isAdmin = userIsAdmin;
+
+      document.getElementById('user-display-name').textContent = currentUser.displayName;
+      document.getElementById('user-role-badge').innerHTML = isAdmin
+        ? `<span class="text-amber-400">👑 Administradora</span>`
+        : `<span class="text-zinc-300">👤 Ventas</span>`;
+
+      const avatar = document.getElementById('user-avatar');
+      if (currentUser.photoURL) {
+        avatar.src = currentUser.photoURL;
+        avatar.classList.remove('hidden');
+      } else avatar.classList.add('hidden');
+
+      const closeDayBtn = document.getElementById('btn-close-day');
+      if (isAdmin) {
+        closeDayBtn.classList.remove('opacity-50', 'cursor-not-allowed', 'bg-zinc-500');
+        closeDayBtn.classList.add('bg-amber-500', 'hover:bg-amber-600', 'cursor-pointer');
+        closeDayBtn.innerHTML = `<span>🔒</span> <span>Cerrar Día (Pasar a Mensual)</span>`;
+      } else {
+        closeDayBtn.classList.remove('bg-amber-500', 'hover:bg-amber-600', 'cursor-pointer');
+        closeDayBtn.classList.add('opacity-50', 'cursor-not-allowed', 'bg-zinc-500');
+        closeDayBtn.innerHTML = `<span>🔒</span> <span>Cierre (Solo Admin)</span>`;
+      }
+
+      document.getElementById('auth-screen').classList.add('hidden');
+      document.getElementById('app-shell').classList.remove('hidden');
+
+      startRealtimeListeners();
+    }
+
+    function startRealtimeListeners() {
+      unsubUsers = db.collection('users').onSnapshot(snap => {
+        teamUsers = snap.docs.map(d => d.data());
+        renderTeamUsers();
+        updateUserFilterDropdown();
+      });
+
+      unsubProducts = db.collection('products').onSnapshot(async snap => {
+        if (snap.empty) {
+          await syncDefaultCatalogToCloud(true);
+          return;
+        }
+        products = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        renderPosProducts();
+        renderCatalogTable();
+      });
+
+      unsubSales = db.collection('dailySales').orderBy('createdAtMs', 'desc').onSnapshot(snap => {
+        dailySales = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        updateHeaderSummary();
+        renderPackagesSummary();
+        renderDailyHistory();
+      });
+
+      unsubClosings = db.collection('monthlyClosings').orderBy('createdAtMs', 'desc').onSnapshot(snap => {
+        monthlyClosings = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        renderCashflow();
+      });
+
+      unsubNotes = db.collection('notes').orderBy('createdAtMs', 'desc').onSnapshot(snap => {
+        notesList = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        renderNotes();
+      }, () => {
+        // Silencioso si aún no se actualizan reglas para /notes
+      });
+    }
+
+    async function syncDefaultCatalogToCloud(silent = false) {
+      if (!silent && !confirm('¿Cargar/actualizar los 64 productos de tu lista Excel en la base de datos? Esto reemplazará los precios y nombres antiguos con los nuevos.')) return;
+      try {
+        const batch = db.batch();
+        const existingSnap = await db.collection('products').get();
+        existingSnap.forEach(doc => {
+          batch.delete(doc.ref);
+        });
+        DEFAULT_PRODUCTS.forEach(p => {
+          batch.set(db.collection('products').doc(p.id), p);
+        });
+        await batch.commit();
+        if (!silent) showToast('¡Los 64 productos fueron actualizados en la nube!', 'success');
+      } catch (e) {
+        if (!silent) showToast('Error al actualizar productos: ' + e.message, 'warning');
+      }
+    }
+
+    function renderTeamUsers() {
+      document.getElementById('team-count-badge').textContent = `${teamUsers.length}/${MAX_USERS}`;
+      document.getElementById('team-users-list').innerHTML = teamUsers.map(u => {
+        const adminMark = u.role === 'admin' ? '👑' : '•';
+        return `<div class="flex items-center justify-between bg-zinc-50 px-2 py-1.5 rounded-lg border border-zinc-100"><span class="truncate font-semibold text-zinc-800">${adminMark} ${u.displayName || u.email}</span></div>`;
+      }).join('');
+    }
+
+    function updateUserFilterDropdown() {
+      const select = document.getElementById('history-user-filter');
+      const currentVal = select.value;
+      const names = [...new Set(dailySales.map(s => s.userName).filter(Boolean))];
+      select.innerHTML = `<option value="ALL">Todos los usuarios</option>` + names.map(n => `<option value="${n}">${n}</option>`).join('');
+      select.value = currentVal || 'ALL';
+    }
+
+    // ==========================================
+    // 1B. RECONOCIMIENTO DE VOZ Y PARSEO
+    // ==========================================
+    let recognition = null;
+    let isRecording = false;
+    const SPANISH_NUMBERS = {
+      'un': 1, 'uno': 1, 'una': 1, 'dos': 2, 'tres': 3, 'cuatro': 4, 'cinco': 5,
+      'seis': 6, 'siete': 7, 'ocho': 8, 'nueve': 9, 'diez': 10, 'once': 11, 'doce': 12,
+      'docena': 12, 'media docena': 6
+    };
+    const STOP_WORDS = new Set(['botella','botellas','lata','latas','paquete','paquetes','bolsa','bolsas','unidad','unidades','de','del','la','las','el','los','por','favor','dame','vendi','vendí','venta','para','con','en','y','o','me','se']);
+
+    function normalizeText(str) {
+      return (str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9.\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function initSpeechRecognition() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) return null;
+      const rec = new SpeechRecognition();
+      rec.lang = 'es-PE';
+      rec.continuous = false;
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      rec.onstart = () => {
+        isRecording = true;
+        const btn = document.getElementById('btn-voice-mic');
+        btn.classList.remove('bg-emerald-500','hover:bg-emerald-600','text-zinc-950');
+        btn.classList.add('bg-zinc-950','text-white','recording-pulse');
+        document.getElementById('voice-mic-icon').textContent = '⏹️';
+        document.getElementById('voice-mic-label').textContent = 'Escuchando...';
+      };
+      rec.onresult = (event) => {
+        let t = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) t += event.results[i][0].transcript;
+        document.getElementById('voice-transcript-input').value = t.trim();
+      };
+      rec.onerror = (event) => {
+        stopRecordingUI();
+        if (event.error === 'not-allowed') showToast('Permite el acceso al micrófono en tu navegador.', 'warning');
+      };
+      rec.onend = () => {
+        stopRecordingUI();
+        const text = document.getElementById('voice-transcript-input').value.trim();
+        if (text) processTranscriptToCart();
+      };
+      return rec;
+    }
+
+    function stopRecordingUI() {
+      isRecording = false;
+      const btn = document.getElementById('btn-voice-mic');
+      btn.classList.add('bg-emerald-500','hover:bg-emerald-600','text-zinc-950');
+      btn.classList.remove('bg-zinc-950','text-white','recording-pulse');
+      document.getElementById('voice-mic-icon').textContent = '🎤';
+      document.getElementById('voice-mic-label').textContent = 'Hablar Venta';
+    }
+
+    function toggleVoiceRecognition() {
+      if (!recognition) recognition = initSpeechRecognition();
+      if (!recognition) {
+        showToast('Tu navegador no soporta voz directa. Usa el micrófono del teclado.', 'warning');
+        return;
+      }
+      if (isRecording) recognition.stop();
+      else {
+        document.getElementById('voice-transcript-input').value = '';
+        document.getElementById('voice-feedback').classList.add('hidden');
+        try { recognition.start(); } catch (e) { recognition.stop(); }
+      }
+    }
+
+    function parseQuantityFromSegment(seg) {
+      let clean = normalizeText(seg);
+      if (clean.startsWith('media docena')) return { qty: 6, rest: clean.replace('media docena', '').trim() };
+      const words = clean.split(' ');
+      if (words.length > 0) {
+        const first = words[0];
+        if (/^\d+$/.test(first)) return { qty: parseInt(first, 10), rest: words.slice(1).join(' ') };
+        if (SPANISH_NUMBERS[first] !== undefined) return { qty: SPANISH_NUMBERS[first], rest: words.slice(1).join(' ') };
+      }
+      return { qty: 1, rest: clean };
+    }
+
+    function findBestProductMatch(phrase) {
+      const normPhrase = normalizeText(phrase);
+      if (!normPhrase) return null;
+      const phraseTokens = normPhrase.split(' ').filter(w => w.length > 1 && !STOP_WORDS.has(w));
+      if (phraseTokens.length === 0) return null;
+      let bestProd = null, bestScore = 0;
+
+      products.forEach(p => {
+        const normName = normalizeText(p.name);
+        const normSub = normalizeText(p.subcat);
+        const aliasList = (p.aliases || '').split(',').map(a => normalizeText(a)).filter(Boolean);
+        let score = 0;
+        const cleanCore = phraseTokens.join(' ');
+        aliasList.forEach(alias => {
+          if (alias === cleanCore || normPhrase.includes(alias)) score += 9;
+          else {
+            const at = alias.split(' ').filter(t => t.length > 2);
+            const matched = at.filter(t => phraseTokens.includes(t)).length;
+            if (matched > 0) score += matched * 3.5;
+          }
+        });
+        phraseTokens.forEach(tok => {
+          if (normName.includes(tok)) score += 3;
+          if (normSub.includes(tok)) score += 2.5;
+        });
+        if (score > bestScore && score >= 3) { bestScore = score; bestProd = p; }
+      });
+      return bestProd;
+    }
+
+    function processTranscriptToCart() {
+      const rawText = document.getElementById('voice-transcript-input').value.trim();
+      const feedbackEl = document.getElementById('voice-feedback');
+      if (!rawText) { showToast('No hay texto para procesar.', 'warning'); return; }
+      const segments = rawText.split(/\s+y\s+|,\s*|\s+mas\s+|\s+más\s+/i).map(s => s.trim()).filter(Boolean);
+      const added = [], notFound = [];
+      segments.forEach(seg => {
+        const { qty, rest } = parseQuantityFromSegment(seg);
+        const matched = findBestProductMatch(rest);
+        if (matched) {
+          cart[matched.id] = (cart[matched.id] || 0) + qty;
+          added.push(`${qty}x ${matched.name}`);
+        } else notFound.push(seg);
+      });
+      renderCart();
+      if (currentCategory || document.getElementById('pos-search').value.trim()) renderPosProducts();
+      feedbackEl.classList.remove('hidden');
+      let html = '';
+      if (added.length > 0) {
+        html += `<span class="text-emerald-300 font-bold">✅ Agregado abajo en Venta Actual:</span> ${added.join(' • ')}`;
+        showToast(`Agregado: ${added.join(', ')}`, 'success');
+      }
+      if (notFound.length > 0) {
+        html += `${added.length > 0 ? '<br/>' : ''}<span class="text-amber-300 font-bold">⚠️ No se reconoció:</span> "${notFound.join('", "')}"`;
+      }
+      feedbackEl.innerHTML = html;
+    }
+
+    // Utilidades
+    function getTodayISO() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    }
+    function getFormattedDate() {
+      return new Date().toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    }
+    function getFormattedTime() {
+      return new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+    function formatMoney(num) { return 'S/ ' + Number(num || 0).toFixed(2); }
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const bg = type === 'success' ? 'bg-emerald-600' : type === 'warning' ? 'bg-amber-600' : 'bg-zinc-900';
+      toast.className = `${bg} text-white font-bold px-5 py-3.5 rounded-xl shadow-xl text-sm flex items-center gap-2 toast-enter`;
+      toast.innerHTML = `<span>${type === 'success' ? '✅' : 'ℹ️'}</span> <span>${message}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => toast.remove(), 3200);
+    }
+
+    // ==========================================
+    // 2. NAVEGACIÓN ENTRE PESTAÑAS
+    // ==========================================
+    function switchTab(tabName) {
+      ['pos','history','packages','products','cashflow','notes'].forEach(t => {
+        document.getElementById(`view-${t}`).classList.add('hidden');
+        const btn = document.getElementById(`tab-btn-${t}`);
+        btn.classList.remove('nav-active');
+        btn.classList.add('nav-inactive');
+      });
+      document.getElementById(`view-${tabName}`).classList.remove('hidden');
+      const activeBtn = document.getElementById(`tab-btn-${tabName}`);
+      activeBtn.classList.remove('nav-inactive');
+      activeBtn.classList.add('nav-active');
+
+      if (tabName === 'pos') renderPosProducts();
+      if (tabName === 'history') renderDailyHistory();
+      if (tabName === 'packages') renderPackagesSummary();
+      if (tabName === 'products') renderCatalogTable();
+      if (tabName === 'cashflow') renderCashflow();
+      if (tabName === 'notes') renderNotes();
+    }
+
+    function updateHeaderSummary() {
+      document.getElementById('header-date').textContent = getFormattedDate();
+      document.getElementById('history-date-label').textContent = `Fecha: ${getFormattedDate()}`;
+      const totalToday = dailySales.reduce((acc, s) => acc + (s.totalAmount || 0), 0);
+      document.getElementById('header-today-total').textContent = formatMoney(totalToday);
+    }
+
+    // ==========================================
+    // 3. PESTAÑA 1: POS (CATEGORÍAS BAJO DEMANDA)
+    // ==========================================
+    function renderCategoryButtons() {
+      document.getElementById('category-buttons').innerHTML = CATEGORIES.map(cat => {
+        const isActive = currentCategory === cat.id;
+        return `
+          <button onclick="selectCategory('${cat.id}')" class="${isActive ? 'cat-active' : 'cat-inactive'} border-2 rounded-xl py-2.5 px-2 flex flex-col items-center justify-center gap-1 transition cursor-pointer shadow-sm">
+            <span class="text-xl">${cat.icon}</span>
+            <span class="text-[11px] font-extrabold text-center leading-tight">${cat.label}</span>
+          </button>`;
+      }).join('');
+    }
+
+    function selectCategory(catId) {
+      currentCategory = (currentCategory === catId) ? null : catId;
+      renderCategoryButtons();
+      renderPosProducts();
+    }
+
+    function resetPosFilter() {
+      currentCategory = null;
+      document.getElementById('pos-search').value = '';
+      renderCategoryButtons();
+      renderPosProducts();
+    }
+
+    function renderPosProducts() {
+      const query = (document.getElementById('pos-search').value || '').toLowerCase().trim();
+      const prompt = document.getElementById('pos-products-prompt');
+      const grid = document.getElementById('pos-products-grid');
+
+      if (!currentCategory && !query) {
+        prompt.classList.remove('hidden');
+        grid.classList.add('hidden');
+        return;
+      }
+
+      prompt.classList.add('hidden');
+      grid.classList.remove('hidden');
+
+      const filtered = products.filter(p => {
+        const matchCat = !currentCategory || p.category === currentCategory;
+        const matchSearch = !query || p.name.toLowerCase().includes(query) || p.category.toLowerCase().includes(query) || (p.aliases && p.aliases.toLowerCase().includes(query));
+        return matchCat && matchSearch;
+      });
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div class="col-span-full bg-zinc-50 p-6 rounded-xl text-center text-zinc-500 border border-zinc-200">No se encontraron productos.</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(p => {
+        const qty = cart[p.id] || 0;
+        const imgHtml = p.image
+          ? `<img src="${p.image}" class="w-12 h-12 object-contain rounded-xl bg-zinc-50 border border-zinc-200 p-0.5 shrink-0" />`
+          : `<div class="w-12 h-12 rounded-xl bg-red-50 border border-red-100 flex items-center justify-center text-2xl shrink-0">${p.icon || '🛒'}</div>`;
+
+        return `
+          <div class="bg-white rounded-2xl p-3 border-2 ${qty > 0 ? 'border-emerald-500 bg-emerald-50/20' : 'border-zinc-200'} shadow-sm flex items-center justify-between gap-2.5 transition">
+            ${imgHtml}
+            <div class="min-w-0 flex-1">
+              <div class="text-[10px] font-bold uppercase text-zinc-400 truncate">${p.subcat || p.category}</div>
+              <h3 class="font-extrabold text-zinc-900 text-xs sm:text-sm truncate" title="${p.name}">${p.name}</h3>
+              <div class="text-sm font-extrabold text-red-700 mt-0.5">${formatMoney(p.price)}</div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button onclick="updateCart('${p.id}', -1)" class="w-8 h-8 rounded-lg bg-zinc-200 hover:bg-zinc-300 text-zinc-900 font-extrabold flex items-center justify-center cursor-pointer">−</button>
+              <span class="w-6 text-center font-extrabold text-sm ${qty > 0 ? 'text-emerald-700' : 'text-zinc-700'}">${qty}</span>
+              <button onclick="updateCart('${p.id}', 1)" class="w-9 h-9 rounded-lg bg-red-700 hover:bg-red-800 text-white font-extrabold flex items-center justify-center shadow cursor-pointer">+</button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function updateCart(productId, delta) {
+      const next = (cart[productId] || 0) + delta;
+      if (next <= 0) delete cart[productId];
+      else cart[productId] = next;
+      renderCart();
+      renderPosProducts();
+    }
+
+    function clearCart() {
+      cart = {};
+      renderCart();
+      renderPosProducts();
+    }
+
+    function renderCart() {
+      const list = document.getElementById('cart-items-list');
+      const productIds = Object.keys(cart);
+      if (productIds.length === 0) {
+        list.innerHTML = `<div class="text-center py-5 text-zinc-400 text-sm">Usa <strong>Hablar Venta</strong> o el buscador/categorías de abajo para agregar productos.</div>`;
+        document.getElementById('cart-badge-count').textContent = '0 unid.';
+        document.getElementById('cart-total-amount').textContent = 'S/ 0.00';
+        return;
+      }
+
+      let totalUnits = 0, totalAmount = 0;
+      list.innerHTML = productIds.map(id => {
+        const prod = products.find(p => p.id === id);
+        if (!prod) return '';
+        const qty = cart[id];
+        const subtotal = qty * prod.price;
+        totalUnits += qty;
+        totalAmount += subtotal;
+        return `
+          <div class="flex items-center justify-between bg-zinc-50 p-2.5 rounded-xl border border-zinc-200 text-sm">
+            <div class="min-w-0 pr-2 flex items-center gap-2">
+              <span>${prod.icon || '🛒'}</span>
+              <div class="min-w-0">
+                <div class="font-bold text-zinc-900 truncate">${prod.name}</div>
+                <div class="text-xs text-zinc-500">${qty} x ${formatMoney(prod.price)}</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="font-extrabold text-zinc-900">${formatMoney(subtotal)}</span>
+              <button onclick="updateCart('${id}', -${qty})" class="text-red-600 hover:text-red-800 font-bold px-1.5 cursor-pointer">✕</button>
+            </div>
+          </div>`;
+      }).join('');
+
+      document.getElementById('cart-badge-count').textContent = `${totalUnits} unid.`;
+      document.getElementById('cart-total-amount').textContent = formatMoney(totalAmount);
+    }
+
+    async function saveCurrentSale() {
+      if (!currentUser || !db) return;
+      const productIds = Object.keys(cart);
+      if (productIds.length === 0) { showToast('Agrega al menos un producto antes de guardar.', 'warning'); return; }
+
+      const items = [];
+      let totalAmount = 0, totalUnits = 0;
+      productIds.forEach(id => {
+        const prod = products.find(p => p.id === id);
+        if (prod) {
+          const qty = cart[id];
+          const subtotal = qty * prod.price;
+          items.push({ productId: prod.id, category: prod.category, name: prod.name, qty, unitPrice: prod.price, subtotal });
+          totalAmount += subtotal;
+          totalUnits += qty;
+        }
+      });
+
+      const saleRecord = {
+        date: getFormattedDate(),
+        time: getFormattedTime(),
+        createdAtMs: Date.now(),
+        userId: currentUser.uid,
+        userName: currentUser.displayName,
+        userEmail: currentUser.email,
+        items,
+        totalUnits,
+        totalAmount
+      };
+
+      const btn = document.getElementById('btn-save-sale');
+      btn.disabled = true;
+      try {
+        await db.collection('dailySales').add(saleRecord);
+        clearCart();
+        document.getElementById('voice-transcript-input').value = '';
+        document.getElementById('voice-feedback').classList.add('hidden');
+        showToast(`Venta guardada (${formatMoney(totalAmount)})`, 'success');
+      } catch (e) {
+        showToast('Error al guardar: ' + e.message, 'warning');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // ==========================================
+    // 4. HISTORIAL Y EXCEL
+    // ==========================================
+    function renderDailyHistory() {
+      const tbody = document.getElementById('history-table-body');
+      const userFilter = document.getElementById('history-user-filter').value;
+      updateUserFilterDropdown();
+
+      const filtered = userFilter === 'ALL' ? dailySales : dailySales.filter(s => s.userName === userFilter);
+      const totalMoney = filtered.reduce((acc, s) => acc + (s.totalAmount || 0), 0);
+      const totalItems = filtered.reduce((acc, s) => acc + (s.totalUnits || 0), 0);
+
+      document.getElementById('hist-total-money').textContent = formatMoney(totalMoney);
+      document.getElementById('hist-total-sales').textContent = filtered.length;
+      document.getElementById('hist-total-items').textContent = `${totalItems} unid.`;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-zinc-400">No hay ventas registradas hoy.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(sale => {
+        const summaryText = (sale.items || []).map(i => `<span class="inline-block bg-zinc-100 border border-zinc-200 rounded px-2 py-0.5 text-xs mr-1 mb-1"><strong>${i.qty}x</strong> ${i.name}</span>`).join('');
+        const canDelete = isAdmin || (currentUser && sale.userId === currentUser.uid);
+        return `
+          <tr class="hover:bg-zinc-50">
+            <td class="py-3 px-4 whitespace-nowrap">
+              <div class="font-bold text-zinc-900">${sale.time}</div>
+              <div class="text-xs text-zinc-400">${sale.date}</div>
+            </td>
+            <td class="py-3 px-4 whitespace-nowrap">
+              <span class="inline-flex items-center gap-1 bg-red-50 text-red-900 border border-red-200 px-2.5 py-1 rounded-lg text-xs font-bold">
+                ${(sale.userEmail || '').toLowerCase() === ADMIN_EMAIL.toLowerCase() ? '👑' : '👤'} ${sale.userName || 'Usuario'}
+              </span>
+            </td>
+            <td class="py-3 px-4">${summaryText}</td>
+            <td class="py-3 px-4 text-right font-extrabold text-zinc-900 whitespace-nowrap">${formatMoney(sale.totalAmount)}</td>
+            <td class="py-3 px-4 text-center">
+              ${canDelete ? `<button onclick="deleteSale('${sale.id}')" class="text-red-600 hover:bg-red-50 px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer">Eliminar</button>` : `<span class="text-xs text-zinc-300">—</span>`}
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    async function deleteSale(saleId) {
+      if (!confirm('¿Deseas eliminar esta venta del registro de hoy?')) return;
+      try {
+        await db.collection('dailySales').doc(saleId).delete();
+        showToast('Venta eliminada.', 'info');
+      } catch (e) {
+        showToast('No tienes permiso para eliminar esta venta.', 'warning');
+      }
+    }
+
+    function getConsolidatedPackagesData() {
+      const map = {};
+      dailySales.forEach(sale => {
+        (sale.items || []).forEach(item => {
+          if (!map[item.productId]) {
+            const prodRef = products.find(p => p.id === item.productId);
+            map[item.productId] = {
+              productId: item.productId,
+              category: prodRef ? prodRef.category : item.category,
+              name: prodRef ? prodRef.name : item.name,
+              unitsPerPack: prodRef ? prodRef.unitsPerPack : 12,
+              totalUnits: 0,
+              totalAmount: 0
+            };
+          }
+          map[item.productId].totalUnits += item.qty;
+          map[item.productId].totalAmount += item.subtotal;
+        });
+      });
+      return Object.values(map).map(entry => ({
+        ...entry,
+        fullPackages: Math.floor(entry.totalUnits / entry.unitsPerPack),
+        looseUnits: entry.totalUnits % entry.unitsPerPack
+      })).sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
+    }
+
+    function exportDailyExcel() {
+      const consolidated = getConsolidatedPackagesData();
+      if (consolidated.length === 0) { showToast('No hay ventas hoy para exportar.', 'warning'); return; }
+      const rows = consolidated.map(item => ({
+        'Tipo de Producto': item.category,
+        'Nombre de Producto': item.name,
+        'Cantidad (Paquetes y Unidades)': `${item.fullPackages} paquetes y ${item.looseUnits} unid.`,
+        'Monto Total (S/)': Number(item.totalAmount.toFixed(2))
+      }));
+      const grandTotal = consolidated.reduce((acc, item) => acc + item.totalAmount, 0);
+      rows.push({
+        'Tipo de Producto': '',
+        'Nombre de Producto': 'TOTAL GENERAL DEL DÍA',
+        'Cantidad (Paquetes y Unidades)': `Exportado por: ${currentUser ? currentUser.displayName : ''}`,
+        'Monto Total (S/)': Number(grandTotal.toFixed(2))
+      });
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws['!cols'] = [{ wch: 24 }, { wch: 38 }, { wch: 34 }, { wch: 18 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Cierre Diario');
+      const fileName = `Ventas_Tienda_Gol_Lopez_${getTodayISO()}.xlsx`;
+      XLSX.writeFile(wb, fileName);
+      showToast(`Excel descargado: ${fileName}`, 'success');
+    }
+
+    async function closeDayAndArchive() {
+      if (!isAdmin) { showToast('Solo la Administradora puede cerrar el día.', 'warning'); return; }
+      if (dailySales.length === 0) { showToast('No hay ventas hoy para cerrar.', 'warning'); return; }
+      const totalDay = dailySales.reduce((acc, s) => acc + (s.totalAmount || 0), 0);
+      if (!confirm(`¿Confirmas el CIERRE DEL DÍA por un total de ${formatMoney(totalDay)}?`)) return;
+      const consolidated = getConsolidatedPackagesData();
+      const topProducts = consolidated.slice(0, 3).map(c => `${c.name} (${c.fullPackages}p + ${c.looseUnits}u)`).join(', ');
+      try {
+        const batch = db.batch();
+        const closingRef = db.collection('monthlyClosings').doc();
+        batch.set(closingRef, {
+          isoDate: getTodayISO(),
+          displayDate: getFormattedDate(),
+          createdAtMs: Date.now(),
+          closedBy: currentUser.displayName,
+          closedByEmail: currentUser.email,
+          salesCount: dailySales.length,
+          summary: topProducts || 'Varios productos',
+          totalAmount: totalDay
+        });
+        dailySales.forEach(s => batch.delete(db.collection('dailySales').doc(s.id)));
+        await batch.commit();
+        showToast('Día cerrado y guardado en Flujo Mensual.', 'success');
+      } catch (e) {
+        showToast('Error al cerrar el día: ' + e.message, 'warning');
+      }
+    }
+
+    // ==========================================
+    // 5. RESUMEN POR PAQUETES
+    // ==========================================
+    function renderPackagesSummary() {
+      const filterCat = document.getElementById('pkg-filter-cat').value;
+      const tbody = document.getElementById('packages-table-body');
+      let consolidated = getConsolidatedPackagesData();
+      if (filterCat !== 'ALL') consolidated = consolidated.filter(c => c.category === filterCat);
+
+      let sumPackages = 0, sumLoose = 0, sumMoney = 0;
+      consolidated.forEach(c => { sumPackages += c.fullPackages; sumLoose += c.looseUnits; sumMoney += c.totalAmount; });
+
+      document.getElementById('stat-full-packages').textContent = `${sumPackages} paquetes`;
+      document.getElementById('stat-loose-units').textContent = `${sumLoose} unidades`;
+      document.getElementById('stat-pkg-revenue').textContent = formatMoney(sumMoney);
+
+      if (consolidated.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-zinc-400">Aún no hay ventas registradas hoy.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = consolidated.map(c => `
+        <tr class="hover:bg-red-50/30 transition">
+          <td class="py-3.5 px-4 font-semibold text-zinc-600">${c.category}</td>
+          <td class="py-3.5 px-4 font-extrabold text-zinc-900">${c.name}</td>
+          <td class="py-3.5 px-4 text-center text-xs text-zinc-500">1 paq = ${c.unitsPerPack} unid.</td>
+          <td class="py-3.5 px-4 text-center font-bold text-zinc-800">${c.totalUnits} unid.</td>
+          <td class="py-3.5 px-4"><span class="inline-flex items-center gap-1.5 bg-red-100 text-red-950 font-extrabold px-3 py-1 rounded-lg text-sm">📦 ${c.fullPackages} Paquetes + ${c.looseUnits} sueltas</span></td>
+          <td class="py-3.5 px-4 text-right font-extrabold text-emerald-700">${formatMoney(c.totalAmount)}</td>
+        </tr>`).join('');
+    }
+
+    // ==========================================
+    // 6. PRODUCTOS
+    // ==========================================
+    function renderCatalogTable() {
+      const tbody = document.getElementById('catalog-table-body');
+      const search = (document.getElementById('catalog-search')?.value || '').toLowerCase().trim();
+      const catFilter = document.getElementById('catalog-filter-cat')?.value || 'ALL';
+
+      const filtered = products.filter(p => {
+        const matchCat = catFilter === 'ALL' || p.category === catFilter;
+        const matchSearch = p.name.toLowerCase().includes(search) || p.category.toLowerCase().includes(search) || (p.aliases && p.aliases.toLowerCase().includes(search));
+        return matchCat && matchSearch;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-zinc-400">No se encontraron productos.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(p => {
+        const thumb = p.image
+          ? `<img src="${p.image}" class="w-10 h-10 object-contain rounded-lg border border-zinc-200 bg-zinc-50 p-0.5" />`
+          : `<div class="w-10 h-10 rounded-lg bg-red-50 border border-red-100 flex items-center justify-center text-xl">${p.icon || '🛒'}</div>`;
+        return `
+          <tr class="hover:bg-zinc-50">
+            <td class="py-2.5 px-4">${thumb}</td>
+            <td class="py-2.5 px-4 text-xs font-bold text-zinc-600">${p.category}${p.subcat ? `<div class="text-[10px] text-zinc-400">${p.subcat}</div>` : ''}</td>
+            <td class="py-2.5 px-4 font-bold text-zinc-900">${p.name}</td>
+            <td class="py-2.5 px-4 text-xs text-zinc-500 max-w-[180px] truncate" title="${p.aliases || ''}">${p.aliases || '—'}</td>
+            <td class="py-2.5 px-4 text-right font-extrabold text-red-700">${formatMoney(p.price)}</td>
+            <td class="py-2.5 px-4 text-center"><span class="bg-zinc-100 px-2 py-1 rounded-lg font-bold text-xs">${p.unitsPerPack}</span></td>
+            <td class="py-2.5 px-4 text-center space-x-2 whitespace-nowrap">
+              <button onclick="openProductModal('${p.id}')" class="text-zinc-800 hover:underline font-bold text-xs cursor-pointer">Editar</button>
+              <button onclick="deleteProduct('${p.id}')" class="text-red-600 hover:underline font-bold text-xs cursor-pointer">Borrar</button>
+            </td>
+          </tr>`;
+      }).join('');
+    }
+
+    function updateImagePreview(base64Data) {
+      document.getElementById('image-preview-box').innerHTML = base64Data
+        ? `<img src="${base64Data}" class="w-full h-full object-contain p-1" />`
+        : `<span class="text-[10px] text-zinc-400 text-center">Sin PNG</span>`;
+    }
+
+    function handlePngUpload(event) {
+      const file = event.target.files[0];
+      if (!file || file.type !== 'image/png') return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+          const maxDim = 200;
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w; canvas.height = h;
+          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          const png = canvas.toDataURL('image/png');
+          document.getElementById('edit-prod-image-data').value = png;
+          updateImagePreview(png);
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearProductImage() {
+      document.getElementById('edit-prod-image-data').value = '';
+      document.getElementById('edit-prod-image-file').value = '';
+      updateImagePreview('');
+    }
+
+    function openProductModal(prodId = null) {
+      const modal = document.getElementById('product-modal');
+      modal.classList.remove('hidden'); modal.classList.add('flex');
+      document.getElementById('edit-prod-image-file').value = '';
+      if (prodId) {
+        const p = products.find(item => item.id === prodId);
+        document.getElementById('modal-title').textContent = 'Editar Producto';
+        document.getElementById('edit-prod-id').value = p.id;
+        document.getElementById('edit-prod-cat').value = p.category;
+        document.getElementById('edit-prod-icon').value = p.icon || '🛒';
+        document.getElementById('edit-prod-subcat').value = p.subcat || '';
+        document.getElementById('edit-prod-name').value = p.name;
+        document.getElementById('edit-prod-aliases').value = p.aliases || '';
+        document.getElementById('edit-prod-price').value = p.price;
+        document.getElementById('edit-prod-pack').value = p.unitsPerPack || 12;
+        document.getElementById('edit-prod-image-data').value = p.image || '';
+        updateImagePreview(p.image || '');
+      } else {
+        document.getElementById('modal-title').textContent = 'Agregar Nuevo Producto';
+        document.getElementById('edit-prod-id').value = '';
+        document.getElementById('edit-prod-cat').value = 'Gaseosas';
+        document.getElementById('edit-prod-icon').value = '🥤';
+        document.getElementById('edit-prod-subcat').value = '';
+        document.getElementById('edit-prod-name').value = '';
+        document.getElementById('edit-prod-aliases').value = '';
+        document.getElementById('edit-prod-price').value = '';
+        document.getElementById('edit-prod-pack').value = '12';
+        document.getElementById('edit-prod-image-data').value = '';
+        updateImagePreview('');
+      }
+    }
+
+    function closeProductModal() {
+      const modal = document.getElementById('product-modal');
+      modal.classList.add('hidden'); modal.classList.remove('flex');
+    }
+
+    async function saveProductForm() {
+      const id = document.getElementById('edit-prod-id').value;
+      const category = document.getElementById('edit-prod-cat').value;
+      const icon = document.getElementById('edit-prod-icon').value.trim() || '🛒';
+      const subcat = document.getElementById('edit-prod-subcat').value.trim();
+      const name = document.getElementById('edit-prod-name').value.trim();
+      const aliases = document.getElementById('edit-prod-aliases').value.trim();
+      const price = parseFloat(document.getElementById('edit-prod-price').value);
+      const unitsPerPack = parseInt(document.getElementById('edit-prod-pack').value, 10) || 12;
+      const image = document.getElementById('edit-prod-image-data').value || '';
+
+      if (!name || isNaN(price) || price <= 0) {
+        showToast('Completa correctamente el nombre y el precio.', 'warning');
+        return;
+      }
+
+      const data = { category, icon, subcat, name, aliases, price, unitsPerPack, image };
+      try {
+        if (id) {
+          await db.collection('products').doc(id).set(data, { merge: true });
+          showToast('Producto actualizado.', 'success');
+        } else {
+          await db.collection('products').doc('PRD-' + Date.now()).set(data);
+          showToast('Producto agregado.', 'success');
+        }
+        closeProductModal();
+      } catch (e) {
+        showToast('Error al guardar: ' + e.message, 'warning');
+      }
+    }
+
+    async function deleteProduct(id) {
+      if (!confirm('¿Eliminar este producto del catálogo?')) return;
+      await db.collection('products').doc(id).delete();
+      showToast('Producto eliminado.', 'info');
+    }
+
+    // ==========================================
+    // 7. FLUJO DE CAJA MENSUAL + IMPORTAR EXCEL
+    // ==========================================
+    function renderCashflow() {
+      const monthInput = document.getElementById('cashflow-month-filter');
+      if (!monthInput.value) monthInput.value = getTodayISO().slice(0, 7);
+      const selectedMonth = monthInput.value;
+
+      const filtered = monthlyClosings.filter(c => (c.isoDate || '').startsWith(selectedMonth));
+      const totalMonth = filtered.reduce((acc, c) => acc + (c.totalAmount || 0), 0);
+
+      document.getElementById('monthly-total-amount').textContent = formatMoney(totalMonth);
+      document.getElementById('monthly-days-count').textContent = `${filtered.length} días`;
+
+      const tbody = document.getElementById('cashflow-table-body');
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-zinc-400">No hay cierres diarios en este mes.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(c => `
+        <tr class="hover:bg-zinc-50">
+          <td class="py-3 px-4 font-bold text-zinc-900">${c.displayDate}</td>
+          <td class="py-3 px-4 text-xs font-bold text-zinc-700">${c.closedBy || 'Admin'}</td>
+          <td class="py-3 px-4 text-center">${c.salesCount || 1}</td>
+          <td class="py-3 px-4 text-xs text-zinc-600">${c.summary || '—'}</td>
+          <td class="py-3 px-4 text-right font-extrabold text-emerald-700">${formatMoney(c.totalAmount)}</td>
+          <td class="py-3 px-4 text-center">
+            ${isAdmin ? `<button onclick="deleteClosing('${c.id}')" class="text-red-600 hover:underline text-xs font-bold cursor-pointer">Eliminar</button>` : `<span class="text-xs text-zinc-300">—</span>`}
+          </td>
+        </tr>`).join('');
+    }
+
+    async function deleteClosing(id) {
+      if (!isAdmin) return;
+      if (!confirm('¿Eliminar este cierre diario?')) return;
+      await db.collection('monthlyClosings').doc(id).delete();
+      showToast('Cierre eliminado.', 'info');
+    }
+
+    function importClosingExcel(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async function(e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(firstSheet);
+          if (rows.length === 0) { showToast('El Excel está vacío.', 'warning'); return; }
+
+          let total = 0;
+          const summaryParts = [];
+          rows.forEach(r => {
+            const name = String(r['Nombre de Producto'] || r['Producto'] || '').trim();
+            const amount = parseFloat(r['Monto Total (S/)'] || r['Ingreso Total del Día (S/)'] || r['Total'] || 0);
+            if (name.toUpperCase().includes('TOTAL')) {
+              if (!isNaN(amount) && amount > 0) total = amount;
+            } else if (name && !isNaN(amount)) {
+              if (summaryParts.length < 3) summaryParts.push(name);
+            }
+          });
+          if (total === 0) {
+            rows.forEach(r => {
+              const amount = parseFloat(r['Monto Total (S/)'] || r['Total'] || 0);
+              if (!isNaN(amount)) total += amount;
+            });
+          }
+
+          const isoDateMatch = file.name.match(/\d{4}-\d{2}-\d{2}/);
+          const isoDate = isoDateMatch ? isoDateMatch[0] : getTodayISO();
+          const [y, m, d] = isoDate.split('-');
+
+          await db.collection('monthlyClosings').add({
+            isoDate,
+            displayDate: `${d}/${m}/${y}`,
+            createdAtMs: Date.now(),
+            closedBy: `Importado (${currentUser.displayName})`,
+            closedByEmail: currentUser.email,
+            salesCount: rows.length,
+            summary: summaryParts.join(', ') || `Importado de ${file.name}`,
+            totalAmount: total
+          });
+          showToast(`Excel importado al flujo (${formatMoney(total)})`, 'success');
+        } catch (err) {
+          showToast('Error al leer el Excel: ' + err.message, 'warning');
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function exportMonthlyExcel() {
+      const selectedMonth = document.getElementById('cashflow-month-filter').value;
+      const filtered = monthlyClosings.filter(c => (c.isoDate || '').startsWith(selectedMonth));
+      if (filtered.length === 0) { showToast('No hay cierres en el mes seleccionado.', 'warning'); return; }
+      const rows = filtered.map(c => ({
+        'Fecha': c.displayDate,
+        'Registrado por': c.closedBy || 'Admin',
+        'Cantidad de Ventas': c.salesCount,
+        'Productos Destacados': c.summary,
+        'Ingreso Total del Día (S/)': Number(c.totalAmount.toFixed(2))
+      }));
+      const totalMonth = filtered.reduce((acc, c) => acc + c.totalAmount, 0);
+      rows.push({
+        'Fecha': 'TOTAL DEL MES',
+        'Registrado por': '',
+        'Cantidad de Ventas': '',
+        'Productos Destacados': '',
+        'Ingreso Total del Día (S/)': Number(totalMonth.toFixed(2))
+      });
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws['!cols'] = [{ wch: 16 }, { wch: 24 }, { wch: 18 }, { wch: 42 }, { wch: 24 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Flujo Mensual');
+      XLSX.writeFile(wb, `Flujo_Caja_Tienda_Gol_Lopez_${selectedMonth}.xlsx`);
+      showToast('Excel mensual descargado.', 'success');
+    }
+
+    // ==========================================
+    // 8. NOTAS Y FIADOS (COMENTARIOS DESTACADOS)
+    // ==========================================
+    function setNotesFilter(f) {
+      notesFilter = f;
+      ['all','pending','paid'].forEach(k => {
+        const el = document.getElementById(`notes-filter-${k}`);
+        el.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-100 text-zinc-700 hover:bg-zinc-200 cursor-pointer';
+      });
+      const activeId = f === 'ALL' ? 'all' : f === 'PENDING' ? 'pending' : 'paid';
+      document.getElementById(`notes-filter-${activeId}`).className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-zinc-900 text-white cursor-pointer';
+      renderNotes();
+    }
+
+    async function saveNote() {
+      const client = document.getElementById('note-client').value.trim();
+      const amountVal = parseFloat(document.getElementById('note-amount').value);
+      const text = document.getElementById('note-text').value.trim();
+      const highlighted = document.getElementById('note-highlighted').checked;
+
+      if (!text) { showToast('Escribe el comentario o detalle de la deuda.', 'warning'); return; }
+
+      try {
+        await db.collection('notes').add({
+          client: client || 'Nota general',
+          amount: !isNaN(amountVal) && amountVal > 0 ? amountVal : 0,
+          text,
+          highlighted,
+          status: highlighted ? 'PENDING' : 'RESOLVED',
+          date: getFormattedDate(),
+          time: getFormattedTime(),
+          createdAtMs: Date.now(),
+          userId: currentUser.uid,
+          userName: currentUser.displayName
+        });
+        document.getElementById('note-client').value = '';
+        document.getElementById('note-amount').value = '';
+        document.getElementById('note-text').value = '';
+        showToast('Nota guardada y sincronizada.', 'success');
+      } catch (e) {
+        showToast('No se pudo guardar la nota. Verifica las reglas de /notes en Firestore.', 'warning');
+      }
+    }
+
+    async function toggleNoteStatus(noteId, currentStatus) {
+      const newStatus = currentStatus === 'PENDING' ? 'PAID' : 'PENDING';
+      await db.collection('notes').doc(noteId).update({ status: newStatus });
+      showToast(newStatus === 'PAID' ? 'Marcado como pagado.' : 'Marcado como pendiente.', 'info');
+    }
+
+    async function deleteNote(noteId) {
+      if (!confirm('¿Eliminar esta nota?')) return;
+      await db.collection('notes').doc(noteId).delete();
+      showToast('Nota eliminada.', 'info');
+    }
+
+    function renderNotes() {
+      const pendingCount = notesList.filter(n => n.status === 'PENDING').length;
+      const badge = document.getElementById('pending-notes-badge');
+      if (pendingCount > 0) {
+        badge.textContent = pendingCount;
+        badge.classList.remove('hidden');
+      } else badge.classList.add('hidden');
+
+      const filtered = notesList.filter(n => {
+        if (notesFilter === 'PENDING') return n.status === 'PENDING';
+        if (notesFilter === 'PAID') return n.status === 'PAID' || n.status === 'RESOLVED';
+        return true;
+      });
+
+      const listEl = document.getElementById('notes-list');
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="text-center py-8 text-zinc-400 text-sm">No hay notas para mostrar en este filtro.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(n => {
+        const isPending = n.status === 'PENDING';
+        const cardStyle = isPending
+          ? 'bg-amber-50 border-l-4 border-amber-500 border border-amber-200'
+          : 'bg-zinc-50 border border-zinc-200';
+        const statusBadge = isPending
+          ? `<span class="bg-amber-500 text-white text-[10px] font-extrabold px-2 py-0.5 rounded-full">⭐ PENDIENTE</span>`
+          : `<span class="bg-emerald-100 text-emerald-800 text-[10px] font-extrabold px-2 py-0.5 rounded-full">✅ PAGADA / RESUELTA</span>`;
+        const canDelete = isAdmin || (currentUser && n.userId === currentUser.uid);
+
+        return `
+          <div class="${cardStyle} p-4 rounded-xl space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                ${statusBadge}
+                <span class="font-extrabold text-zinc-900 text-sm">${n.client}</span>
+                ${n.amount > 0 ? `<span class="bg-red-100 text-red-800 text-xs font-extrabold px-2 py-0.5 rounded-lg">${formatMoney(n.amount)}</span>` : ''}
+              </div>
+              <span class="text-[11px] text-zinc-500 font-medium">${n.date} ${n.time} • Por: <strong>${n.userName}</strong></span>
+            </div>
+            <p class="text-sm text-zinc-800">${n.text}</p>
+            <div class="flex items-center justify-end gap-2 pt-1">
+              <button onclick="toggleNoteStatus('${n.id}', '${n.status}')" class="text-xs font-bold px-3 py-1.5 rounded-lg ${isPending ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'bg-zinc-200 text-zinc-800 hover:bg-zinc-300'} cursor-pointer">
+                ${isPending ? 'Marcar como Pagado' : 'Volver a Pendiente'}
+              </button>
+              ${canDelete ? `<button onclick="deleteNote('${n.id}')" class="text-xs font-bold text-red-600 hover:bg-red-50 px-2.5 py-1.5 rounded-lg cursor-pointer">Eliminar</button>` : ''}
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    // ==========================================
+    // 9. INICIALIZACIÓN
+    // ==========================================
+    window.addEventListener('DOMContentLoaded', () => {
+      updateHeaderSummary();
+      renderCategoryButtons();
+      renderPosProducts();
+      renderCart();
+
+      auth.onAuthStateChanged(user => {
+        if (user) handleSignedInUser(user);
+        else {
+          currentUser = null;
+          isAdmin = false;
+          document.getElementById('auth-screen').classList.remove('hidden');
+          document.getElementById('app-shell').classList.add('hidden');
+        }
+      });
+    });
+  </script>
+</body>
+</html>
